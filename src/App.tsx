@@ -35,6 +35,7 @@ import { CRMCustomerRFM } from './pages/crm/CRMCustomerRFM';
 import { CRMCustomerMutation } from './pages/crm/CRMCustomerMutation';
 import { CRMArticles } from './pages/crm/CRMArticles';
 import { CRMJurnal } from './pages/crm/CRMJurnal';
+import { CRMJurnalDistribution } from './pages/crm/CRMJurnalDistribution';
 
 const WEBSITE_URL = import.meta.env.VITE_WEBSITE_URL || 'http://localhost:2000';
 
@@ -158,6 +159,7 @@ export default function App() {
     if (cleanPath === '/crm/inventory') return 'crm-inventory';
     if (cleanPath === '/crm/purchasing') return 'crm-purchasing';
     if (cleanPath === '/crm/jurnal/bengkel' || cleanPath === '/crm/jurnal-bengkel') return 'crm-jurnal-bengkel';
+    if (cleanPath === '/crm/jurnal/pembagian') return 'crm-jurnal-pembagian';
     if (cleanPath === '/crm/jurnal' || cleanPath === '/crm/jurnal/toko' || cleanPath === '/crm/jurnal-toko' || cleanPath === '/crm/journal') return 'crm-jurnal-toko';
     if (cleanPath === '/crm/monitoring') return 'crm-monitoring';
     if (cleanPath === '/crm/laporan-capaian') return 'crm-report-achievement';
@@ -190,6 +192,7 @@ export default function App() {
     if (page === 'crm-purchasing') return '/crm/purchasing';
     if (page === 'crm-jurnal' || page === 'crm-jurnal-toko') return '/crm/jurnal/toko';
     if (page === 'crm-jurnal-bengkel') return '/crm/jurnal/bengkel';
+    if (page === 'crm-jurnal-pembagian') return '/crm/jurnal/pembagian';
     if (page === 'crm-monitoring') return '/crm/monitoring';
     if (page === 'crm-report-achievement') return '/crm/laporan-capaian';
     if (page === 'crm-discussion') return '/crm/diskusi';
@@ -408,6 +411,9 @@ export default function App() {
         )}
         {activePage === 'crm-jurnal-bengkel' && (
           <CRMJurnal activeTab="bengkel" orders={crmOrders} onNavigate={handleNavigate} />
+        )}
+        {activePage === 'crm-jurnal-pembagian' && (
+          <CRMJurnalDistribution orders={crmOrders} onNavigate={handleNavigate} />
         )}
         {activePage === 'crm-monitoring' && (
           <CRMMonitoring orders={crmOrders} customers={crmCustomers} />

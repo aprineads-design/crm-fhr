@@ -61,6 +61,7 @@ const navItems: NavItem[] = [
     children: [
       { id: 'crm-jurnal-toko', label: 'Jurnal Toko (Sparepart)' },
       { id: 'crm-jurnal-bengkel', label: 'Jurnal Bengkel (Jasa)' },
+      { id: 'crm-jurnal-pembagian', label: 'Tabel Pembagian Realtime' },
     ]
   },
   { id: 'monitoring',  label: 'Monitoring & Laporan',      icon: BarChart2,     page: 'crm-monitoring' },
@@ -95,7 +96,7 @@ export function CRMLayout({ activePage, onNavigate, onLogout, children }: CRMLay
   const operationsPage = [
     'crm-customers', 'crm-customer-create', 'crm-customer-analysis', 'crm-customer-rfm',
     'crm-employees', 'crm-inventory', 'crm-purchasing', 'crm-jurnal-toko',
-    'crm-jurnal-bengkel', 'crm-monitoring', 'crm-report-achievement', 'crm-lpa',
+    'crm-jurnal-bengkel', 'crm-jurnal-pembagian', 'crm-monitoring', 'crm-report-achievement', 'crm-lpa',
   ].includes(activePage) || activePage.startsWith('crm-settings');
   const settingsPage = activePage.startsWith('crm-settings');
 

@@ -17,7 +17,7 @@ export function OperationsHeader({ title, icon, actions, tabs, active, select }:
       </h1>
       <div className="flex flex-wrap items-center gap-2">{actions}</div>
     </div>
-    <nav aria-label={title} className="flex overflow-x-auto border-t border-slate-100 sm:px-6">
+    {tabs.length > 0 && <nav aria-label={title} className="flex overflow-x-auto border-t border-slate-100 sm:px-6">
       {tabs.map(({id,label},index) => <button type="button" key={id}
         onClick={event => {
           select(id);
@@ -28,6 +28,6 @@ export function OperationsHeader({ title, icon, actions, tabs, active, select }:
         <span className={`grid size-6 shrink-0 place-items-center rounded ${active === id ? 'bg-red-600 text-white' : 'bg-slate-100'}`}>{index+1}</span>
         {label}
       </button>)}
-    </nav>
+    </nav>}
   </header>;
 }

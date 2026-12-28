@@ -7,7 +7,7 @@ interface CRMReportAchievementProps {
   orders: CRMOrder[];
 }
 
-type PeriodKey = 'today' | '7d' | '30d' | '90d';
+type PeriodKey = 'today' | '7d' | '30d' | '90d' | 'custom';
 
 const periods: { id: PeriodKey; label: string; days: number }[] = [
   { id: 'today', label: 'Hari Ini', days: 1 },
@@ -81,13 +81,18 @@ function getBreakdown(order: CRMOrder) {
 export function CRMReportAchievement({ orders }: CRMReportAchievementProps) {
   const [period, setPeriod] = useState<PeriodKey>('today');
   const today = dateKey(new Date().toISOString());
-  const periodInfo = periods.find(item => item.id === period) || periods[1];
-  const startDate = shiftDate(today, -(periodInfo.days - 1));
+  const [customFrom, setCustomFrom] = useState(today);
+  const [customTo, setCustomTo] = useState(today);
+  const periodInfo = periods.find(item => item.id === period);
+  const rawStartDate = period === 'custom' ? customFrom : shiftDate(today, -((periodInfo?.days || 1) - 1));
+  const rawEndDate = period === 'custom' ? customTo : today;
+  const startDate = rawStartDate <= rawEndDate ? rawStartDate : rawEndDate;
+  const endDate = rawStartDate <= rawEndDate ? rawEndDate : rawStartDate;
 
   const reportOrders = useMemo(() => orders.filter(order => {
     const key = orderDate(order);
-    return key && key >= startDate && key <= today;
-  }), [orders, startDate, today]);
+    return key && key >= startDate && key <= endDate;
+  }), [orders, startDate, endDate]);
 
   const completed = reportOrders.filter(order => order.status === 'completed');
   const inProgress = reportOrders.filter(order => order.status === 'process').length;
@@ -150,7 +155,7 @@ export function CRMReportAchievement({ orders }: CRMReportAchievementProps) {
   }, [reportOrders]);
 
   const cards = [
-    { label: 'Total SPK', value: reportOrders.length.toLocaleString('id-ID'), icon: ClipboardList, color: 'text-slate-900', note: period === 'today' ? 'Capaian hari ini' : `Selama ${periodInfo.days} hari` },
+    { label: 'Total SPK', value: reportOrders.length.toLocaleString('id-ID'), icon: ClipboardList, color: 'text-slate-900', note: period === 'today' ? 'Capaian hari ini' : period === 'custom' ? 'Pada tanggal terpilih' : `Selama ${periodInfo?.days} hari` },
     { label: 'SPK Selesai', value: completed.length.toLocaleString('id-ID'), icon: CheckCircle2, color: 'text-emerald-700', note: `${completionRate}% dari SPK periode ini` },
     { label: 'Dalam Proses', value: inProgress.toLocaleString('id-ID'), icon: Wrench, color: 'text-red-700', note: `${pending} menunggu inspeksi` },
     { label: 'Pendapatan Selesai', value: formatRp(revenue), icon: Award, color: 'text-red-700', note: 'Dari SPK berstatus selesai' },
@@ -161,14 +166,47 @@ export function CRMReportAchievement({ orders }: CRMReportAchievementProps) {
       <OperationsHeader
         title="Laporan Capaian"
         icon={<Award size={19} />}
-        tabs={periods.map(({ id, label }) => ({ id, label }))}
+        tabs={[]}
         active={period}
         select={id => setPeriod(id as PeriodKey)}
         actions={(
-          <span className="flex items-center gap-2 text-xs text-slate-600">
-            <CalendarDays size={15} className="text-red-600" />
-            {displayDate(startDate)} – {displayDate(today)}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="achievement-period" className="sr-only">Periode laporan capaian</label>
+            <select
+              id="achievement-period"
+              value={period}
+              onChange={event => setPeriod(event.target.value as PeriodKey)}
+              className="min-h-9 rounded border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 outline-none focus:border-red-400"
+            >
+              {periods.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+              <option value="custom">Pilih tanggal</option>
+            </select>
+            {period === 'custom' && (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="date"
+                  aria-label="Tanggal mulai laporan capaian"
+                  max={today}
+                  value={customFrom}
+                  onChange={event => setCustomFrom(event.target.value)}
+                  className="min-h-9 w-[132px] rounded border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700"
+                />
+                <span className="text-xs text-slate-400">s/d</span>
+                <input
+                  type="date"
+                  aria-label="Tanggal akhir laporan capaian"
+                  max={today}
+                  value={customTo}
+                  onChange={event => setCustomTo(event.target.value)}
+                  className="min-h-9 w-[132px] rounded border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700"
+                />
+              </div>
+            )}
+            <span className="flex items-center gap-2 text-xs text-slate-600">
+              <CalendarDays size={15} className="text-red-600" />
+              {displayDate(startDate)} – {displayDate(endDate)}
+            </span>
+          </div>
         )}
       />
 

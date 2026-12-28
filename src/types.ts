@@ -22,7 +22,7 @@ export type PageType =
   // Discussion
   | 'crm-discussion'
   // Jurnal Transaksi / Keuangan
-  | 'crm-jurnal' | 'crm-jurnal-toko' | 'crm-jurnal-bengkel';
+  | 'crm-jurnal' | 'crm-jurnal-toko' | 'crm-jurnal-bengkel' | 'crm-jurnal-pembagian';
 
 // ─── Inventory / Kelola Produk & Jasa ───────────────────────────────────────
 export type ProductCategory = 
