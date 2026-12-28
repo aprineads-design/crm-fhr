@@ -169,13 +169,13 @@ function NotaAkhirPrint({ data, customer }: { data: any; customer: CustomerItem 
       {/* Header */}
       <div className="text-center border-b-2 border-slate-800 pb-4 mb-4">
         <div className="flex items-center justify-center gap-3 mb-2">
-          <img src="/fhrcar-service-logo.svg" alt="FHRCAR Service" className="h-10 w-auto object-contain" onError={e => (e.currentTarget.style.display='none')} />
+          <img src="/logo-login.png" alt="FHRCAR Service" className="h-10 w-auto object-contain" onError={e => (e.currentTarget.style.display='none')} />
           <div>
             <h2 className="text-xl font-black text-slate-900 leading-none">FHRCAR SERVICE</h2>
             <p className="text-[11px] text-slate-500">AC Mobil dan Variasi</p>
           </div>
         </div>
-        <p className="text-xs text-slate-500">Ajibarang, Banyumas · 0857-0185-4522</p>
+        <p className="text-xs text-slate-500">Karanglewas, Banyumas · 0882-0079-35047</p>
       </div>
 
       <div className="flex justify-between items-start mb-4">

@@ -632,7 +632,7 @@ export function CRMLembarPemeriksaan() {
                 <div className="flex flex-col sm:flex-row items-center sm:items-center gap-3 sm:gap-5 text-center sm:text-left">
                   <div className="p-2 rounded-md bg-slate-50 border border-slate-100 flex items-center justify-center flex-shrink-0">
                     <img
-                      src="/fhrcar-service-logo.svg"
+                      src="/logo-login.png"
                       alt="FHRCAR Service"
                       className="h-12 sm:h-14 w-auto object-contain"
                     />
@@ -645,7 +645,7 @@ export function CRMLembarPemeriksaan() {
                       "Spesialis AC Mobil dan Variasi"
                     </p>
                     <p className="text-[10px] sm:text-xs text-slate-500 mt-0.5">
-                      Melayani Area Ajibarang, Banyumas, & Sekitarnya · Siaga 24 Jam
+                      Karanglewas, Banyumas, Jawa Tengah · Siaga 24 Jam
                     </p>
                   </div>
                 </div>
@@ -899,7 +899,7 @@ export function CRMLembarPemeriksaan() {
         {/* Print Header: Logo + Title + Doc No */}
         <div className="flex items-center justify-between border-b-2 border-slate-900 pb-1.5 mb-1.5">
           <div className="flex items-center gap-3">
-            <img src="/fhrcar-service-logo.svg" alt="FHRCAR Service" className="h-9 w-auto object-contain" />
+            <img src="/logo-login.png" alt="FHRCAR Service" className="h-9 w-auto object-contain" />
             <div>
               <h1 className="text-sm font-black tracking-tight text-slate-900 uppercase leading-none">
                 FHRCAR SERVICE
@@ -908,7 +908,7 @@ export function CRMLembarPemeriksaan() {
                 "Spesialis AC Mobil dan Variasi"
               </p>
               <p className="text-[7.5px] text-slate-500 leading-none mt-0.5">
-                Area Ajibarang, Banyumas, & Sekitarnya · Siaga 24 Jam
+                Karanglewas, Banyumas, Jawa Tengah · Siaga 24 Jam
               </p>
             </div>
           </div>
