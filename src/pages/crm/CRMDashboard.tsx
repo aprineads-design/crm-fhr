@@ -32,6 +32,16 @@ interface CRMDashboardProps {
 
 const formatRp = (n: number) => 'Rp ' + (Math.round(n || 0)).toLocaleString('id-ID');
 const formatRpFull = (n: number) => 'Rp ' + (Math.round(n || 0)).toLocaleString('id-ID');
+const jakartaDateFormatter = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+const toJakartaDateKey = (value?: string) => {
+  if (!value) return '';
+  const cleanValue = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(cleanValue)) return cleanValue;
+  const date = new Date(cleanValue);
+  return Number.isFinite(date.getTime()) ? jakartaDateFormatter.format(date) : '';
+};
 
 const STATUS_STYLE: Record<string, string> = {
   pending:   'bg-amber-50 text-amber-700 border-amber-200',
@@ -461,6 +471,48 @@ export function CRMDashboard({ orders, customers = [], onUpdateStatus, onNavigat
   }, [customers]);
 
   const recentOrders = orders.slice(0, 6);
+  const todayKey = jakartaDateFormatter.format(new Date());
+  const todayAchievement = useMemo(() => {
+    const byMechanic = new Map<string, { name: string; vehicles: number; jasa: number; material: number; total: number }>();
+    let totalJasa = 0;
+    let totalMaterial = 0;
+    let vehicleCount = 0;
+
+    orders.forEach(order => {
+      const serviceDay = toJakartaDateKey(order.serviceDate) || toJakartaDateKey(order.createdAt);
+      if (serviceDay !== todayKey) return;
+
+      const sparepartTotal = (order.spareparts || []).reduce(
+        (sum, item) => sum + (item.hargaSatuan || 0) * (item.qty || 0), 0,
+      );
+      const packageTotals = (order.jasaList || []).reduce((sum, item) => {
+        if (!item.nama || item.harga <= 0) return sum;
+        const split = getJasaMaterialSplit(item, inventoryList);
+        return { jasa: sum.jasa + split.porsiBengkel, material: sum.material + split.porsiMaterial };
+      }, { jasa: 0, material: 0 });
+      const jasa = packageTotals.jasa;
+      const material = sparepartTotal + packageTotals.material;
+      const name = order.mekanikName?.trim() || 'Belum ditugaskan';
+      const row = byMechanic.get(name) || { name, vehicles: 0, jasa: 0, material: 0, total: 0 };
+
+      row.vehicles += 1;
+      row.jasa += jasa;
+      row.material += material;
+      row.total += jasa + material;
+      byMechanic.set(name, row);
+      vehicleCount += 1;
+      totalJasa += jasa;
+      totalMaterial += material;
+    });
+
+    return {
+      vehicleCount,
+      totalJasa,
+      totalMaterial,
+      total: totalJasa + totalMaterial,
+      mechanics: [...byMechanic.values()].sort((a, b) => b.total - a.total || b.vehicles - a.vehicles),
+    };
+  }, [orders, inventoryList, todayKey]);
 
   return (
     <div className="crm-dashboard w-full min-w-0 min-h-screen font-sans bg-[#f4f6fb] pb-8 [&_button]:shadow-none">
@@ -541,6 +593,87 @@ export function CRMDashboard({ orders, customers = [], onUpdateStatus, onNavigat
           <p className="text-[11px] text-emerald-600/70 mt-1.5">{completionRate}% tingkat penyelesaian</p>
         </div>
       </div>
+
+      <section className="overflow-hidden rounded border border-slate-200 bg-white" aria-labelledby="dashboard-achievement-heading">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-5">
+          <div>
+            <h2 id="dashboard-achievement-heading" className="text-sm font-bold text-slate-900">Capaian Mekanik Hari Ini</h2>
+            <p className="mt-0.5 text-xs text-slate-500">Rekap mobil, jasa, dan material / sparepart per mekanik.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('crm-report-achievement')}
+            className="inline-flex items-center gap-1.5 rounded border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 transition hover:bg-red-100"
+          >
+            Laporan lengkap <ArrowUpRight size={14} />
+          </button>
+        </header>
+
+        <div className="grid grid-cols-2 gap-px border-b border-slate-100 bg-slate-100 sm:grid-cols-4">
+          {[
+            { label: 'Mobil', value: todayAchievement.vehicleCount.toLocaleString('id-ID'), emphasis: 'text-slate-900' },
+            { label: 'Total jasa', value: formatRp(todayAchievement.totalJasa), emphasis: 'text-slate-900' },
+            { label: 'Material / sparepart', value: formatRp(todayAchievement.totalMaterial), emphasis: 'text-slate-900' },
+            { label: 'Total jasa + material', value: formatRp(todayAchievement.total), emphasis: 'text-red-700' },
+          ].map(metric => (
+            <div key={metric.label} className="min-w-0 bg-white px-3 py-3 sm:px-4">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{metric.label}</p>
+              <p className={`mt-1 break-words text-sm font-extrabold tabular-nums sm:text-base ${metric.emphasis}`}>{metric.value}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 p-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(240px,1fr)] sm:p-5">
+          <div className="min-w-0">
+            <h3 className="mb-1 text-xs font-bold text-slate-700">Jasa dan material per mekanik</h3>
+            <p className="mb-3 text-[11px] text-slate-500">Nilai hari ini berdasarkan tanggal servis.</p>
+            {todayAchievement.mechanics.length && todayAchievement.total > 0 ? (
+              <div className="w-full" style={{ height: Math.max(180, Math.min(360, todayAchievement.mechanics.length * 44)) }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={todayAchievement.mechanics} layout="vertical" margin={{ top: 4, right: 12, left: 0, bottom: 4 }} barGap={4}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
+                    <XAxis type="number" tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} tickFormatter={value => formatRp(Number(value))} />
+                    <YAxis type="category" dataKey="name" width={105} tick={{ fontSize: 10, fill: '#475569' }} axisLine={false} tickLine={false} />
+                    <Tooltip formatter={(value, name) => [formatRp(Number(value)), String(name)]} />
+                    <Legend wrapperStyle={{ fontSize: 11, color: '#64748b' }} />
+                    <Bar dataKey="jasa" name="Jasa" stackId="achievement" fill="#dc2626" radius={[0, 3, 3, 0]} />
+                    <Bar dataKey="material" name="Material / Sparepart" stackId="achievement" fill="#1e293b" radius={[0, 3, 3, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="flex h-[160px] items-center justify-center rounded border border-dashed border-slate-200 bg-slate-50 px-4 text-center text-xs text-slate-500">
+                {todayAchievement.mechanics.length ? 'SPK hari ini belum memiliki nilai jasa atau sparepart.' : 'Belum ada mobil yang tercatat hari ini.'}
+              </div>
+            )}
+          </div>
+
+          <div className="min-w-0 rounded border border-slate-200 bg-slate-50/70 p-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-slate-800">Rekap per mekanik</h3>
+              <span className="text-[10px] text-slate-500">{todayAchievement.mechanics.length} mekanik</span>
+            </div>
+            {todayAchievement.mechanics.length ? (
+              <div className="divide-y divide-slate-200">
+                {todayAchievement.mechanics.slice(0, 6).map(mechanic => (
+                  <div key={mechanic.name} className="flex items-center justify-between gap-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-slate-800">{mechanic.name}</p>
+                      <p className="mt-0.5 text-[10px] text-slate-500">{mechanic.vehicles} mobil · Jasa {formatRp(mechanic.jasa)} · Material {formatRp(mechanic.material)}</p>
+                    </div>
+                    <p className="shrink-0 text-right text-xs font-extrabold text-red-700">{formatRp(mechanic.total)}</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="py-8 text-center text-xs text-slate-500">Belum ada rekap mekanik hari ini.</p>
+            )}
+            {todayAchievement.mechanics.length > 6 && (
+              <p className="mt-2 text-[10px] text-slate-500">+{todayAchievement.mechanics.length - 6} mekanik lainnya di laporan lengkap.</p>
+            )}
+          </div>
+        </div>
+      </section>
 
         </>}
         {(section === 'summary' || section === 'finance') && <>
