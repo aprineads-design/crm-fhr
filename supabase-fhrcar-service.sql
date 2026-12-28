@@ -269,8 +269,7 @@ end $$;
 
 commit;
 
--- Follow-up SQL still needed for two optional/current features:
--- 1. Atomic catalogue stock deduction/restoration trigger for SPK stock_usage.
--- 2. book_admin_pin(member_id, renew) RPC used by the customer CRM screen.
--- They are intentionally not fabricated here because their exact business
--- rules and PIN storage format are not defined in this repository.
+-- Follow-up SQL still needed for the optional atomic catalogue stock
+-- deduction/restoration trigger for SPK stock_usage.
+-- Install supabase-buku-servis-pin.sql once to enable the CRM Buku Servis PIN
+-- button. The current Buku Servis portal uses the last four WhatsApp digits.

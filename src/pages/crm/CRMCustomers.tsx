@@ -56,21 +56,22 @@ const PAGE_ICONS: Record<string, React.ReactNode> = {
 function MemberPin({id}:{id:string}) {
   const [pin,setPin]=useState('');
   const [busy,setBusy]=useState(false);
-  const show=async(renew=false)=>{
-    if (renew && !window.confirm('Ganti PIN Buku Servis untuk nomor ini? PIN lama tidak dapat digunakan lagi.')) return;
+  const show=async()=>{
     setBusy(true);
     try {
-      const {data,error}=await supabase.rpc('book_admin_pin',{member_id:id,renew});
+      const {data,error}=await supabase.rpc('book_admin_pin',{member_id:id,renew:false});
       if (error || !data) throw error;
-      setPin(data);
-    } catch { alert('PIN belum tersedia. Periksa nomor WhatsApp dan pemasangan SQL Buku Servis.'); }
+      setPin(String(data).padStart(4,'0'));
+    } catch {
+      alert('PIN belum tersedia. Jalankan SQL supabase-buku-servis-pin.sql dan pastikan WhatsApp pelanggan valid.');
+    }
     finally { setBusy(false); }
   };
   return <div className="inline-flex gap-2 text-red-700 text-xs items-center">
     <button disabled={busy} className="inline-flex gap-1 items-center font-bold rounded border border-red-200 px-2 py-1" onClick={()=>pin?setPin(''):show()}>
       <Key size={12}/>{busy?'...':pin || 'Lihat PIN'}
     </button>
-    {pin && <button disabled={busy} onClick={()=>show(true)}>Ganti PIN</button>}
+    {pin && <span className="text-[10px] text-slate-500">4 digit terakhir WA</span>}
   </div>;
 }
 
