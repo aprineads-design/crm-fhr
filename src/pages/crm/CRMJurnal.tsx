@@ -6,7 +6,7 @@ import {
   Wallet, CreditCard, Building2, AlertCircle, CheckCircle,
   Edit3, Save, ArrowDownRight, FileText, Banknote, BarChart3,
   Eye, EyeOff, Store, Wrench, TrendingUp, TrendingDown, ShoppingBag, Coins,
-  Tag, Percent, ChevronRight, ArrowLeftRight
+  Tag, Percent, ChevronRight, ArrowLeftRight, Lightbulb, Package
 } from 'lucide-react';
 import { CRMOrder, PageType, InventoryItem, SPKJasa } from '../../types';
 import {
@@ -927,17 +927,17 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
           <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Tabel data, geser ke samping">
             <table className="crm-records w-full text-xs">
               <thead>
-                <tr className="bg-slate-800 text-white">
+                <tr className="bg-slate-50 text-slate-700 border-b border-slate-200">
                   <th className="px-3 py-2.5 text-left font-bold text-[11px] whitespace-nowrap">TANGGAL</th>
                   <th className="px-3 py-2.5 text-left font-bold text-[11px] whitespace-nowrap">REF</th>
                   <th className="px-3 py-2.5 text-left font-bold text-[11px] min-w-[220px]">KETERANGAN</th>
                   <th className="px-3 py-2.5 text-center font-bold text-[11px]">TIPE</th>
                   <th className="px-3 py-2.5 text-left font-bold text-[11px] whitespace-nowrap">NO AKUN (D)</th>
                   <th className="px-3 py-2.5 text-left font-bold text-[11px] min-w-[130px]">NAMA AKUN (D)</th>
-                  <th className="px-3 py-2.5 text-right font-bold text-[11px] text-emerald-300 whitespace-nowrap">DEBET</th>
+                  <th className="px-3 py-2.5 text-right font-bold text-[11px] text-emerald-700 whitespace-nowrap">DEBET</th>
                   <th className="px-3 py-2.5 text-left font-bold text-[11px] whitespace-nowrap">NO AKUN (K)</th>
                   <th className="px-3 py-2.5 text-left font-bold text-[11px] min-w-[130px]">NAMA AKUN (K)</th>
-                  <th className="px-3 py-2.5 text-right font-bold text-[11px] text-red-300 whitespace-nowrap">KREDIT</th>
+                  <th className="px-3 py-2.5 text-right font-bold text-[11px] text-red-700 whitespace-nowrap">KREDIT</th>
                   <th className="px-3 py-2.5 text-center font-bold text-[11px]">AKSI</th>
                 </tr>
               </thead>
@@ -990,28 +990,40 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
               </tbody>
               {filtered.length > 0 && (
                 <tfoot>
-                  <tr className="bg-slate-800 text-white border-t border-slate-700">
+                  <tr className="bg-slate-100 text-slate-900 border-t-2 border-slate-200">
                     <td colSpan={6} className="px-3 py-3 font-bold text-sm text-right">TOTAL MUTASI JURNAL</td>
-                    <td className="px-3 py-3 text-right font-bold text-emerald-300 text-sm whitespace-nowrap">{formatRp(totalDebet)}</td>
+                    <td className="px-3 py-3 text-right font-bold text-emerald-700 text-sm whitespace-nowrap">{formatRp(totalDebet)}</td>
                     <td colSpan={2} className="px-3 py-3" />
-                    <td className="px-3 py-3 text-right font-bold text-red-300 text-sm whitespace-nowrap">{formatRp(totalKredit)}</td>
+                    <td className="px-3 py-3 text-right font-bold text-red-700 text-sm whitespace-nowrap">{formatRp(totalKredit)}</td>
                     <td className="px-3 py-3" />
                   </tr>
-                  <tr className="bg-slate-900 text-slate-200 text-xs">
+                  <tr className="bg-slate-50 text-slate-700 border-t border-slate-200 text-xs">
                     <td colSpan={11} className="px-3 py-2.5">
-                      <div className="flex items-center justify-between flex-wrap gap-4">
+                      <div className="flex items-center justify-between flex-wrap gap-3">
                         <div className="flex items-center gap-4 flex-wrap">
-                          <span>💵 Total Cash Masuk: <b className="text-emerald-400">{formatRp(summary.totalCash)}</b></span>
-                          <span>💳 Total TF Masuk: <b className="text-red-400">{formatRp(summary.totalTF)}</b></span>
-                          <span>🔻 Total Pengeluaran: <b className="text-red-400">{formatRp(summary.keluarKas + summary.keluarBank)}</b></span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <Banknote className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            Total Cash Masuk: <b className="text-emerald-700 font-mono">{formatRp(summary.totalCash)}</b>
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <CreditCard className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                            Total TF Masuk: <b className="text-red-700 font-mono">{formatRp(summary.totalTF)}</b>
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <ArrowDownRight className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                            Total Pengeluaran: <b className="text-red-700 font-mono">{formatRp(summary.keluarKas + summary.keluarBank)}</b>
+                          </span>
                           {(summary.transferKasToBank > 0 || summary.transferBankToKas > 0) && (
-                            <span>⇄ Pengalihan Dana: <b className="text-sky-300">{formatRp(summary.transferKasToBank + summary.transferBankToKas)}</b></span>
+                            <span className="inline-flex items-center gap-1.5">
+                              <ArrowLeftRight className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                              Pengalihan Dana: <b className="text-sky-700 font-mono">{formatRp(summary.transferKasToBank + summary.transferBankToKas)}</b>
+                            </span>
                           )}
                         </div>
                         <div>
                           {isBalanced
-                            ? <span className="inline-flex items-center gap-1 text-emerald-400 font-bold"><CheckCircle className="w-3.5 h-3.5" /> Jurnal seimbang (balanced)</span>
-                            : <span className="inline-flex items-center gap-1 text-red-400 font-bold"><AlertCircle className="w-3.5 h-3.5" /> Tidak seimbang — selisih {formatRp(Math.abs(totalDebet - totalKredit))}</span>
+                            ? <span className="inline-flex items-center gap-1 text-emerald-700 font-bold"><CheckCircle className="w-3.5 h-3.5" /> Jurnal seimbang (balanced)</span>
+                            : <span className="inline-flex items-center gap-1 text-red-700 font-bold"><AlertCircle className="w-3.5 h-3.5" /> Tidak seimbang — selisih {formatRp(Math.abs(totalDebet - totalKredit))}</span>
                           }
                         </div>
                       </div>
@@ -1157,20 +1169,20 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
             </div>
 
             {/* ── KOTAK ANALISIS: ARUS KAS vs KEUNTUNGAN BERSIH YANG BOLEH DIAMBIL ── */}
-            <div className="bg-slate-900 rounded p-4 sm:p-5 text-white border border-slate-800">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-700/60 pb-3 mb-3">
+            <div className="bg-white rounded p-4 sm:p-5 text-slate-900 border border-slate-200">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3 mb-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                  <div className="w-8 h-8 rounded bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0">
                     <BarChart3 size={16} />
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400">Analisis Alokasi Saldo & Keuntungan Bersih</h4>
-                    <p className="text-[11px] text-slate-300">Rekap uang masuk, modal sparepart keluar, beban operasional & sisa saldo laba</p>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">Analisis Alokasi Saldo &amp; Keuntungan Bersih</h4>
+                    <p className="text-[11px] text-slate-500">Rekap uang masuk, modal sparepart keluar, beban operasional &amp; sisa saldo laba</p>
                   </div>
                 </div>
                 <div className="text-left sm:text-right">
                   <span className="text-[10px] text-slate-500 uppercase font-bold block">Sisa Saldo Bersih Riil (Kas + Bank)</span>
-                  <span className="text-base font-bold font-mono text-emerald-400">
+                  <span className="text-base font-bold font-mono text-emerald-700">
                     {formatRp(
                       (summary.saldoKas + summary.saldoBank) -
                       (currentTab === 'toko' ? profitDetailsToko.totalBeli : 0)
@@ -1181,58 +1193,61 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                 {/* 1. Modal Berjalan */}
-                <div className="bg-white/5 border border-white/10 rounded p-3">
-                  <div className="flex items-center justify-between text-amber-300 mb-1">
+                <div className="bg-amber-50/50 border border-amber-200 rounded p-3">
+                  <div className="flex items-center justify-between text-amber-800 mb-1">
                     <span className="font-bold text-[11px]">1. Modal Sparepart (HPP)</span>
-                    <Coins size={14} />
+                    <Coins size={14} className="text-amber-600 shrink-0" />
                   </div>
-                  <p className="text-sm font-bold font-mono text-amber-400">
+                  <p className="text-sm font-bold font-mono text-amber-700">
                     {formatRp(currentTab === 'toko' ? profitDetailsToko.totalBeli : 0)}
                   </p>
-                  <p className="text-[10px] text-slate-500 mt-1 leading-tight">
+                  <p className="text-[10px] text-slate-600 mt-1 leading-tight">
                     Uang modal yang sudah keluar ke supplier untuk kulakan / pembelian sparepart yang terpasang di SPK.
                   </p>
                 </div>
 
-                {/* 2. Pengeluaran Toko */}
-                <div className="bg-white/5 border border-white/10 rounded p-3">
-                  <div className="flex items-center justify-between text-rose-300 mb-1">
-                    <span className="font-bold text-[11px]">2. Beban / Alat Toko (Kas + Bank)</span>
-                    <TrendingDown size={14} />
+                {/* 2. Pengeluaran */}
+                <div className="bg-red-50/50 border border-red-200 rounded p-3">
+                  <div className="flex items-center justify-between text-red-800 mb-1">
+                    <span className="font-bold text-[11px]">
+                      2. {currentTab === 'toko' ? 'Beban / Alat Toko' : 'Beban Operasional Bengkel'} (Kas + Bank)
+                    </span>
+                    <TrendingDown size={14} className="text-red-600 shrink-0" />
                   </div>
-                  <p className="text-sm font-bold font-mono text-rose-300">
+                  <p className="text-sm font-bold font-mono text-red-700">
                     {formatRp(summary.totalPKas + summary.totalPBank)}
                   </p>
-                  <p className="text-[10px] text-slate-500 mt-1 leading-tight">
+                  <p className="text-[10px] text-slate-600 mt-1 leading-tight">
                     Total pengeluaran operasional (alat, bensin, dll) yang keluar dari <strong>Kas di Tangan</strong> maupun <strong>Bank Transfer</strong>.
                   </p>
                 </div>
 
                 {/* 3. Keuntungan Bersih Riil */}
-                <div className="bg-emerald-500/10 border border-emerald-500/30 rounded p-3">
-                  <div className="flex items-center justify-between text-emerald-400 mb-1">
+                <div className="bg-emerald-50/60 border border-emerald-200 rounded p-3">
+                  <div className="flex items-center justify-between text-emerald-800 mb-1">
                     <span className="font-bold text-[11px]">3. Sisa Saldo Bersih (Profit)</span>
-                    <Wallet size={14} />
+                    <Wallet size={14} className="text-emerald-600 shrink-0" />
                   </div>
-                  <p className="text-sm font-bold font-mono text-emerald-400">
+                  <p className="text-sm font-bold font-mono text-emerald-700">
                     {formatRp(
                       currentTab === 'toko'
                         ? profitDetailsToko.totalKeuntunganKotor - (summary.totalPKas + summary.totalPBank)
-                        : summary.totalPendapatan - (summary.totalPKas + summary.totalPBank)
+                        : (summary.totalCash + summary.totalTF) - (summary.totalPKas + summary.totalPBank)
                     )}
                   </p>
-                  <p className="text-[10px] text-emerald-300/80 mt-1 leading-tight">
-                    Sisa saldo uang bersih yang saat ini benar-benar ada dan aman ditarik setelah modal part & beban lunas.
+                  <p className="text-[10px] text-emerald-800/80 mt-1 leading-tight">
+                    Sisa saldo uang bersih yang saat ini benar-benar ada dan aman ditarik setelah modal part &amp; beban lunas.
                   </p>
                 </div>
               </div>
 
               {/* Tips Edukasi */}
-              <div className="mt-3 pt-2.5 border-t border-slate-800 text-[11px] text-slate-300 flex items-start gap-2">
-                <span className="text-amber-400 font-bold">💡 Rumus Putaran:</span>
-                <span>
+              <div className="mt-3 pt-3 border-t border-slate-100 text-[11px] text-slate-600 flex items-start gap-2">
+                <Lightbulb size={15} className="text-amber-500 shrink-0 mt-0.5" />
+                <p className="leading-relaxed">
+                  <span className="text-amber-700 font-bold">Rumus Putaran:</span>{' '}
                   Saat ada order SPK baru, gunakan uang dari <strong>Modal Kulakan</strong> untuk beli part. Saat SPK selesai dan dibayar pelanggan, uang modal akan kembali lagi ke saldo Bank + margin keuntungan baru otomatis bertambah ke <strong>Keuntungan Bersih</strong>.
-                </span>
+                </p>
               </div>
             </div>
           </div>
@@ -1241,30 +1256,30 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
         {/* ── LAPORAN KEUNTUNGAN TOKO (MARGIN SPAREPART: HARGA JUAL - HARGA BELI) ── */}
         {currentTab === 'toko' ? (
           <div className="bg-white rounded border border-slate-200 overflow-hidden mt-6">
-            <div className="bg-slate-900 p-4 text-white flex items-center justify-between flex-wrap gap-3">
+            <div className="bg-white border-b border-slate-200 p-4 text-slate-900 flex items-center justify-between flex-wrap gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded bg-red-600 flex items-center justify-center">
+                <div className="w-10 h-10 rounded bg-red-600 flex items-center justify-center shrink-0">
                   <TrendingUp className="w-5 h-5 text-white" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-base font-bold tracking-tight">Laporan Keuntungan Toko (Sparepart)</h2>
-                    <span className="bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-extrabold px-2 py-0.5 rounded">
+                    <h2 className="text-base font-bold tracking-tight text-slate-900">Laporan Keuntungan Toko (Sparepart)</h2>
+                    <span className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-extrabold px-2 py-0.5 rounded">
                       Margin: {profitDetailsToko.marginPersen}%
                     </span>
-                    <span className="bg-white/10 text-slate-200 text-[10px] font-bold px-2 py-0.5 rounded">
+                    <span className="bg-slate-100 border border-slate-200 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded">
                       Periode: {formatDate(filterDateFrom)} — {formatDate(filterDateTo)}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-300">
+                  <p className="text-xs text-slate-500 mt-0.5">
                     Perhitungan keuntungan per item: (Harga Jual - Harga Beli) × Qty Terjual pada periode tanggal terpilih
                   </p>
                 </div>
               </div>
 
-              <div className="text-right">
+              <div className="text-left sm:text-right">
                 <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Total Keuntungan Kotor Toko</span>
-                <span className="text-xl font-bold text-emerald-400">
+                <span className="text-xl font-bold font-mono text-emerald-700">
                   {formatRp(profitDetailsToko.totalKeuntunganKotor)}
                 </span>
               </div>
@@ -1357,15 +1372,15 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
                 </tbody>
                 {profitDetailsToko.items.length > 0 && (
                   <tfoot>
-                    <tr className="bg-slate-800 text-white font-bold">
+                    <tr className="bg-slate-100 text-slate-900 border-t-2 border-slate-200 font-bold">
                       <td colSpan={2} className="px-3 py-3 text-right text-xs">TOTAL KESELURUHAN</td>
                       <td className="px-3 py-3 text-center text-xs">
                         {profitDetailsToko.items.reduce((s, i) => s + i.qty, 0)}
                       </td>
-                      <td className="px-3 py-3 text-right text-xs text-amber-300">{formatRp(profitDetailsToko.totalBeli)}</td>
-                      <td className="px-3 py-3 text-right text-xs text-red-300">{formatRp(profitDetailsToko.totalJual)}</td>
-                      <td className="px-3 py-3 text-right text-xs text-emerald-300">Total Untung</td>
-                      <td className="px-3 py-3 text-right text-sm text-emerald-300 whitespace-nowrap bg-slate-900">
+                      <td className="px-3 py-3 text-right text-xs font-mono text-amber-700">{formatRp(profitDetailsToko.totalBeli)}</td>
+                      <td className="px-3 py-3 text-right text-xs font-mono text-red-700">{formatRp(profitDetailsToko.totalJual)}</td>
+                      <td className="px-3 py-3 text-right text-xs text-emerald-700">Total Untung</td>
+                      <td className="px-3 py-3 text-right text-sm font-mono text-emerald-700 whitespace-nowrap bg-emerald-50">
                         {formatRp(profitDetailsToko.totalKeuntunganKotor)}
                       </td>
                     </tr>
@@ -1377,30 +1392,30 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
         ) : (
           /* Tab Bengkel - Laporan Keuntungan & Rincian Jasa */
           <div className="bg-white rounded border border-slate-200 overflow-hidden mt-6">
-            <div className="bg-slate-900 p-4 text-white flex items-center justify-between flex-wrap gap-3">
+            <div className="bg-white border-b border-slate-200 p-4 text-slate-900 flex items-center justify-between flex-wrap gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded bg-red-600 flex items-center justify-center">
+                <div className="w-10 h-10 rounded bg-red-600 flex items-center justify-center shrink-0">
                   <Wrench className="w-5 h-5 text-white" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-base font-bold tracking-tight">Laporan Pendapatan Jasa Bengkel</h2>
-                    <span className="bg-red-500/20 border border-red-400/40 text-red-300 text-[10px] font-extrabold px-2 py-0.5 rounded">
+                    <h2 className="text-base font-bold tracking-tight text-slate-900">Laporan Pendapatan Jasa Bengkel</h2>
+                    <span className="bg-red-50 border border-red-200 text-red-700 text-[10px] font-extrabold px-2 py-0.5 rounded">
                       JASA SERVIS
                     </span>
-                    <span className="bg-white/10 text-slate-200 text-[10px] font-bold px-2 py-0.5 rounded">
+                    <span className="bg-slate-100 border border-slate-200 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded">
                       Periode: {formatDate(filterDateFrom)} — {formatDate(filterDateTo)}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-300">
+                  <p className="text-xs text-slate-500 mt-0.5">
                     Total pendapatan pengerjaan jasa servis dikurangi operasional bengkel pada periode terpilih
                   </p>
                 </div>
               </div>
 
-              <div className="text-right">
+              <div className="text-left sm:text-right">
                 <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Laba Bersih Bengkel</span>
-                <span className="text-xl font-bold text-red-400">
+                <span className="text-xl font-bold font-mono text-red-700">
                   {formatRp(summary.totalCash + summary.totalTF - (summary.totalPKas + summary.totalPBank))}
                 </span>
               </div>
@@ -1485,8 +1500,8 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span>{item.nama}</span>
                             {item.isPaketPromo && (
-                              <span className="px-1.5 py-0.2 rounded bg-red-50 text-red-700 border border-red-200 text-[9px] font-bold">
-                                📦 JASA PAKET
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 text-[9px] font-bold">
+                                <Package className="w-2.5 h-2.5 shrink-0" /> JASA PAKET
                               </span>
                             )}
                           </div>
@@ -1523,19 +1538,19 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
                 </tbody>
                 {profitDetailsBengkel.items.length > 0 && (
                   <tfoot>
-                    <tr className="bg-slate-800 text-white font-bold">
+                    <tr className="bg-slate-100 text-slate-900 border-t-2 border-slate-200 font-bold">
                       <td colSpan={2} className="px-3 py-3 text-right text-xs">TOTAL KESELURUHAN JASA</td>
                       <td className="px-3 py-3 text-center text-xs">
                         {profitDetailsBengkel.totalCount} Tindakan
                       </td>
-                      <td className="px-3 py-3 text-right text-xs text-slate-300">-</td>
-                      <td className="px-3 py-3 text-right text-xs text-emerald-300">
+                      <td className="px-3 py-3 text-right text-xs text-slate-400">-</td>
+                      <td className="px-3 py-3 text-right text-xs font-mono text-emerald-700">
                         {formatRp(profitDetailsBengkel.totalPorsiJasa)}
                       </td>
-                      <td className="px-3 py-3 text-right text-xs text-amber-300">
+                      <td className="px-3 py-3 text-right text-xs font-mono text-amber-700">
                         {formatRp(profitDetailsBengkel.totalPorsiMaterial)}
                       </td>
-                      <td className="px-3 py-3 text-right text-sm text-red-300 whitespace-nowrap bg-slate-900">
+                      <td className="px-3 py-3 text-right text-sm font-mono text-red-700 whitespace-nowrap bg-red-50">
                         {formatRp(profitDetailsBengkel.totalPorsiJasa)}
                       </td>
                     </tr>
@@ -1604,7 +1619,10 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
               {/* Arah Pengalihan (Transfer Mode) */}
               {form.mode === 'transfer' && (
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1.5">⇄ Arah Pengalihan Dana</label>
+                  <label className="flex items-center gap-1.5 text-xs font-bold text-slate-600 mb-1.5">
+                    <ArrowLeftRight className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                    Arah Pengalihan Dana
+                  </label>
                   <div className="space-y-2">
                     <button type="button" onClick={() => setForm(f => ({ ...f, sumber: 'kas_tangan' }))}
                       className={'w-full flex items-center gap-3 px-3 py-2.5 rounded border-2 text-sm font-semibold transition-all ' + (form.sumber === 'kas_tangan' ? 'border-sky-500 bg-sky-50 text-sky-800' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300')}>
@@ -1666,7 +1684,10 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
               {/* Sumber Dana (Pengeluaran Mode) */}
               {form.mode === 'pengeluaran' && (
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1.5">⬇ Ambil dari (Sumber Dana)</label>
+                  <label className="flex items-center gap-1.5 text-xs font-bold text-slate-600 mb-1.5">
+                    <ArrowDownRight className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                    Ambil dari (Sumber Dana)
+                  </label>
                   <div className="space-y-2">
                     {SUMBER_OPTIONS.map(opt => (
                       <button key={opt.value} type="button" onClick={() => setForm(f => ({ ...f, sumber: opt.value }))}
@@ -1701,8 +1722,9 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
                   const nextBank = baseBank + (isKasToBank ? amt : -amt);
                   return (
                     <div className="rounded p-3 text-xs bg-sky-50 text-sky-800 border border-sky-200 space-y-1.5">
-                      <div className="font-bold">
-                        ⇄ {formatRp(amt)} dipindahkan dari {isKasToBank ? 'Kas di Tangan ke Bank' : 'Bank ke Kas di Tangan'}
+                      <div className="font-bold flex items-center gap-1.5">
+                        <ArrowLeftRight className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                        <span>{formatRp(amt)} dipindahkan dari {isKasToBank ? 'Kas di Tangan ke Bank' : 'Bank ke Kas di Tangan'}</span>
                       </div>
                       <div className="text-[11px] text-sky-700">
                         Estimasi Saldo Kas: <b className="font-mono">{formatRp(nextKas)}</b> · Estimasi Saldo Bank: <b className="font-mono">{formatRp(nextBank)}</b>
@@ -1714,8 +1736,9 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
                   );
                 }
                 return (
-                  <div className="rounded p-3 text-xs font-medium bg-red-50 text-red-700 border border-red-100">
-                    ⬇ {formatRp(amt)} akan dikurangi dari {SUMBER_OPTIONS.find(s => s.value === form.sumber)?.label}
+                  <div className="rounded p-3 text-xs font-medium bg-red-50 text-red-700 border border-red-100 flex items-center gap-1.5">
+                    <ArrowDownRight className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                    <span>{formatRp(amt)} akan dikurangi dari {SUMBER_OPTIONS.find(s => s.value === form.sumber)?.label}</span>
                   </div>
                 );
               })()}
