@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { Award, CalendarDays, CheckCircle2, ClipboardList, Clock3, Wrench } from 'lucide-react';
-import { CRMOrder } from '../../types';
+import { CRMOrder, InventoryItem, SPKSparepart } from '../../types';
 import { OperationsHeader } from './OperationsHeader';
 
 interface CRMReportAchievementProps {
   orders: CRMOrder[];
+  inventory?: InventoryItem[];
 }
 
 type PeriodKey = 'today' | '7d' | '30d' | '90d' | 'custom';
@@ -37,48 +38,114 @@ function displayDate(key: string) {
 }
 
 function formatRp(value: number) {
-  return `Rp ${Math.round(value || 0).toLocaleString('id-ID')}`;
+  const rounded = Math.round(value || 0);
+  const abs = Math.abs(rounded).toLocaleString('id-ID');
+  return rounded < 0 ? `-Rp ${abs}` : `Rp ${abs}`;
 }
 
 function orderDate(order: CRMOrder) {
   return dateKey(order.serviceDate) || dateKey(order.createdAt);
 }
 
-function getBreakdown(order: CRMOrder) {
+function findInventoryForPart(part: SPKSparepart, inventory: InventoryItem[]) {
+  const partName = (part.nama || '').trim().toLowerCase();
+  const partId = (part.id || '').trim();
+  const invId = (part.inventoryId || '').trim();
+  return inventory.find(inv => {
+    if (invId && inv.id === invId) return true;
+    if (partId && (inv.id === partId || (inv.skuCode && inv.skuCode === partId))) return true;
+    if (partName && inv.name?.trim().toLowerCase() === partName) return true;
+    return false;
+  });
+}
+
+interface MaterialBreakdownItem {
+  name: string;
+  detail?: string;
+  amount: number;
+  isPackageMaterial?: boolean;
+  cost?: number;
+  profit?: number;
+  isEstimated?: boolean;
+}
+
+function getBreakdown(order: CRMOrder, inventory: InventoryItem[] = []) {
   const jasaItems: { name: string; amount: number }[] = [];
-  const materialItems: { name: string; detail?: string; amount: number }[] = [];
+  const materialItems: MaterialBreakdownItem[] = [];
+  let materialPaket = 0;
+  let sparepartSell = 0;
+  let sparepartCost = 0;
+  let hasEstimatedCost = false;
+  let sparepartCount = 0;
+
   (order.jasaList || []).forEach(item => {
     const hasAllocation = item.porsiJasa != null || item.porsiMaterial != null;
     if (hasAllocation) {
       const material = item.porsiMaterial || 0;
       jasaItems.push({ name: item.nama || 'Jasa servis', amount: item.porsiJasa ?? Math.max(0, (item.harga || 0) - material) });
       if (material > 0) {
-        materialItems.push({ name: item.materialDesc?.trim() || `${item.nama || 'Paket jasa'} · material paket`, amount: material });
+        materialPaket += material;
+        materialItems.push({
+          name: item.materialDesc?.trim() || `${item.nama || 'Paket jasa'} · material paket`,
+          amount: material,
+          isPackageMaterial: true,
+        });
       }
     } else {
       jasaItems.push({ name: item.nama || 'Jasa servis', amount: item.harga || 0 });
     }
   });
+
   (order.spareparts || []).forEach(item => {
+    const qty = item.qty || 0;
+    const sellUnit = item.hargaSatuan || 0;
+    const amount = qty * sellUnit;
+    const matched = findInventoryForPart(item, inventory);
+    const hasBuyPrice = Boolean(matched?.buyPrice && matched.buyPrice > 0);
+    const buyUnit = hasBuyPrice ? matched!.buyPrice : Math.round(sellUnit * 0.7);
+    const cost = qty * buyUnit;
+    const profit = amount - cost;
+    const isEstimated = qty > 0 && !hasBuyPrice && sellUnit > 0;
+
+    if (isEstimated) hasEstimatedCost = true;
+    sparepartCount += 1;
+    sparepartSell += amount;
+    sparepartCost += cost;
+
     materialItems.push({
       name: item.nama || 'Sparepart',
-      detail: `${item.qty || 0} ${item.satuan || 'pcs'}`,
-      amount: (item.qty || 0) * (item.hargaSatuan || 0),
+      detail: `${qty} ${item.satuan || 'pcs'}`,
+      amount,
+      isPackageMaterial: false,
+      cost,
+      profit,
+      isEstimated,
     });
   });
+
   const jasa = jasaItems.reduce((sum, item) => sum + item.amount, 0);
   const material = materialItems.reduce((sum, item) => sum + item.amount, 0);
+  const sparepartProfit = sparepartSell - sparepartCost;
+
   return {
     jasa,
     material,
     total: jasa + material,
     jasaItems,
     materialItems,
+    jasaProfit: jasa,
+    sparepartSell,
+    sparepartCost,
+    sparepartProfit,
+    sparepartCount,
+    materialPaket,
+    totalProfit: jasa + sparepartProfit,
+    hasEstimatedCost,
     hasDetails: Array.isArray(order.jasaList) && Array.isArray(order.spareparts),
   };
 }
 
-export function CRMReportAchievement({ orders }: CRMReportAchievementProps) {
+export function CRMReportAchievement({ orders, inventory = [] }: CRMReportAchievementProps) {
   const [period, setPeriod] = useState<PeriodKey>('today');
   const today = dateKey(new Date().toISOString());
   const [customFrom, setCustomFrom] = useState(today);
@@ -243,16 +310,19 @@ export function CRMReportAchievement({ orders }: CRMReportAchievementProps) {
         <section className="space-y-3" aria-labelledby="daily-mechanic-detail-heading">
           <div>
             <h2 id="daily-mechanic-detail-heading" className="text-base font-bold text-slate-900">Rekapan mobil per hari</h2>
-            <p className="mt-1 text-xs text-slate-500">Setiap mobil menampilkan pelanggan, kendaraan, jasa, material atau sparepart, dan subtotalnya.</p>
+            <p className="mt-1 text-xs text-slate-500">Setiap mobil menampilkan pelanggan, kendaraan, rincian jasa, material/sparepart, serta keuntungan jasa dan sparepart secara terpisah.</p>
           </div>
 
           {dailyMechanicGroups.length ? dailyMechanicGroups.map(day => {
             const dayOrders = day.mechanics.flatMap(mechanic => mechanic.orders);
             const vehicleCount = dayOrders.length;
-            const dayBreakdowns = dayOrders.map(getBreakdown);
+            const dayBreakdowns = dayOrders.map(order => getBreakdown(order, inventory));
             const knownBreakdowns = dayBreakdowns.filter(row => row.hasDetails);
             const dayJasa = knownBreakdowns.reduce((sum, row) => sum + row.jasa, 0);
             const dayMaterial = knownBreakdowns.reduce((sum, row) => sum + row.material, 0);
+            const daySparepartProfit = knownBreakdowns.reduce((sum, row) => sum + row.sparepartProfit, 0);
+            const dayMaterialPaket = knownBreakdowns.reduce((sum, row) => sum + row.materialPaket, 0);
+            const dayHasEstimate = knownBreakdowns.some(row => row.hasEstimatedCost);
             return (
               <section key={day.day} className="overflow-hidden rounded border border-slate-200 bg-white" aria-label={`Rekapan ${displayDate(day.day)}`}>
                 <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 px-4 py-3 sm:px-5">
@@ -263,10 +333,33 @@ export function CRMReportAchievement({ orders }: CRMReportAchievementProps) {
                   <div className="flex items-center justify-between gap-2 text-xs"><span className="text-slate-500">Total jasa</span><strong className="font-mono text-slate-800">{knownBreakdowns.length ? formatRp(dayJasa) : '—'}</strong></div>
                   <div className="flex items-center justify-between gap-2 text-xs"><span className="text-slate-500">Total material / sparepart</span><strong className="font-mono text-slate-800">{knownBreakdowns.length ? formatRp(dayMaterial) : '—'}</strong></div>
                   <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs font-bold sm:border-0 sm:pt-0"><span className="text-slate-600">Total jasa + material</span><strong className="font-mono text-red-700">{knownBreakdowns.length ? formatRp(dayJasa + dayMaterial) : '—'}</strong></div>
-                  {knownBreakdowns.length > 0 && knownBreakdowns.length < dayOrders.length && (
-                    <p className="text-[10px] text-amber-700 sm:col-span-3">Ada SPK yang belum menyimpan rincian jasa atau sparepart.</p>
-                  )}
                 </div>
+                {knownBreakdowns.length > 0 && (
+                  <div className="grid grid-cols-1 gap-2 border-b border-slate-100 bg-emerald-50/40 px-3 py-2 sm:grid-cols-3 sm:px-4">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="text-emerald-800">Untung jasa</span>
+                      <strong className="font-mono text-emerald-700">{formatRp(dayJasa)}</strong>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="text-amber-800">Untung sparepart{dayHasEstimate ? ' (est.)' : ''}</span>
+                      <strong className={`font-mono ${daySparepartProfit < 0 ? 'text-red-700' : 'text-amber-700'}`}>{formatRp(daySparepartProfit)}</strong>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 border-t border-emerald-100 pt-1.5 text-xs font-bold sm:border-0 sm:pt-0">
+                      <span className="text-slate-700">Total untung (jasa + part)</span>
+                      <strong className="font-mono text-emerald-700">{formatRp(dayJasa + daySparepartProfit)}</strong>
+                    </div>
+                    {(dayMaterialPaket > 0 || knownBreakdowns.length < dayOrders.length) && (
+                      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[10px] sm:col-span-3">
+                        {dayMaterialPaket > 0 && (
+                          <span className="text-slate-600">Alokasi material paket hari ini: <strong className="font-mono text-slate-800">{formatRp(dayMaterialPaket)}</strong></span>
+                        )}
+                        {knownBreakdowns.length < dayOrders.length && (
+                          <span className="text-amber-700">Ada SPK yang belum menyimpan rincian jasa atau sparepart.</span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="space-y-3 p-3 sm:p-4">
                   {day.mechanics.map(mechanic => (
@@ -281,7 +374,7 @@ export function CRMReportAchievement({ orders }: CRMReportAchievementProps) {
 
                       <div className="grid grid-cols-1 gap-2 p-2 sm:grid-cols-2 sm:p-3">
                         {mechanic.orders.map((order, index) => {
-                          const breakdown = getBreakdown(order);
+                          const breakdown = getBreakdown(order, inventory);
                           const statusLabel = order.status === 'completed'
                             ? 'Selesai'
                             : order.status === 'process'
@@ -331,11 +424,23 @@ export function CRMReportAchievement({ orders }: CRMReportAchievementProps) {
                                   {breakdown.hasDetails && (
                                     <div className="mt-2 space-y-1.5 border-t border-slate-200 pt-2">
                                       {breakdown.materialItems.length ? breakdown.materialItems.map((item, itemIndex) => (
-                                        <div key={`${item.name}-${itemIndex}`} className="flex items-start justify-between gap-2 text-[10px] leading-snug">
-                                          <span className="min-w-0 break-words text-slate-600">
-                                            {item.name}{item.detail ? <span className="ml-1 text-slate-400">({item.detail})</span> : null}
-                                          </span>
-                                          <span className="shrink-0 font-mono font-semibold text-slate-800">{formatRp(item.amount)}</span>
+                                        <div key={`${item.name}-${itemIndex}`} className="space-y-0.5 text-[10px] leading-snug">
+                                          <div className="flex items-start justify-between gap-2">
+                                            <span className="min-w-0 break-words text-slate-600">
+                                              {item.name}{item.detail ? <span className="ml-1 text-slate-400">({item.detail})</span> : null}
+                                            </span>
+                                            <span className="shrink-0 font-mono font-semibold text-slate-800">{formatRp(item.amount)}</span>
+                                          </div>
+                                          {item.isPackageMaterial ? (
+                                            <p className="text-[9px] text-slate-400">Alokasi material paket</p>
+                                          ) : (
+                                            <p className="text-[9px] leading-tight text-slate-500">
+                                              Modal {formatRp(item.cost || 0)}{item.isEstimated ? ' (est.)' : ''} •{' '}
+                                              <span className={`font-semibold ${(item.profit || 0) < 0 ? 'text-red-700' : 'text-emerald-700'}`}>
+                                                Untung {formatRp(item.profit || 0)}
+                                              </span>
+                                            </p>
+                                          )}
                                         </div>
                                       )) : <p className="text-[10px] text-slate-500">Tidak ada sparepart/material.</p>}
                                     </div>
@@ -343,11 +448,73 @@ export function CRMReportAchievement({ orders }: CRMReportAchievementProps) {
                                 </div>
                               </div>
 
-                              <div className="mt-2 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
-                                <span className="text-[11px] font-bold text-slate-600">Total jasa + material</span>
-                                <span className="text-right font-mono text-xs font-extrabold text-red-700">
-                                  {breakdown.hasDetails ? formatRp(breakdown.total) : 'Belum ada rincian'}
-                                </span>
+                              {breakdown.hasDetails && (
+                                <div className="mt-2 grid grid-cols-2 gap-2" aria-label="Rincian keuntungan">
+                                  <div className="min-w-0 rounded-md border border-emerald-200/80 bg-emerald-50/70 p-2">
+                                    <p className="text-[9px] font-bold uppercase tracking-wide text-emerald-700">Keuntungan Jasa</p>
+                                    <p className="mt-0.5 break-words font-mono text-xs font-extrabold text-emerald-800">
+                                      {formatRp(breakdown.jasaProfit)}
+                                    </p>
+                                    <p className="mt-0.5 text-[9px] leading-tight text-emerald-700/80">Porsi jasa SPK (sblm beban)</p>
+                                  </div>
+                                  <div
+                                    className={`min-w-0 rounded-md border p-2 ${
+                                      breakdown.sparepartProfit < 0
+                                        ? 'border-red-200 bg-red-50/70'
+                                        : 'border-amber-200/80 bg-amber-50/70'
+                                    }`}
+                                  >
+                                    <p
+                                      className={`text-[9px] font-bold uppercase tracking-wide ${
+                                        breakdown.sparepartProfit < 0 ? 'text-red-700' : 'text-amber-800'
+                                      }`}
+                                    >
+                                      Keuntungan Sparepart
+                                    </p>
+                                    <p
+                                      className={`mt-0.5 break-words font-mono text-xs font-extrabold ${
+                                        breakdown.sparepartProfit < 0 ? 'text-red-700' : 'text-amber-900'
+                                      }`}
+                                    >
+                                      {formatRp(breakdown.sparepartProfit)}
+                                    </p>
+                                    {breakdown.sparepartCount > 0 ? (
+                                      <p className="mt-0.5 text-[9px] leading-tight text-slate-600">
+                                        Jual {formatRp(breakdown.sparepartSell)} − Modal {formatRp(breakdown.sparepartCost)}
+                                        {breakdown.hasEstimatedCost ? ' (est.)' : ''}
+                                      </p>
+                                    ) : (
+                                      <p className="mt-0.5 text-[9px] leading-tight text-slate-500">Tidak ada item sparepart</p>
+                                    )}
+                                    {breakdown.materialPaket > 0 && (
+                                      <p className="mt-0.5 text-[9px] leading-tight text-slate-600">
+                                        + Material paket: <span className="font-mono font-semibold">{formatRp(breakdown.materialPaket)}</span>
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+
+                              <div className="mt-2 space-y-1 border-t border-slate-100 pt-2">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] font-bold text-slate-600">Total jasa + material</span>
+                                  <span className="text-right font-mono text-xs font-extrabold text-red-700">
+                                    {breakdown.hasDetails ? formatRp(breakdown.total) : 'Belum ada rincian'}
+                                  </span>
+                                </div>
+                                {breakdown.hasDetails && (
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-semibold text-slate-500">Total untung (jasa + sparepart)</span>
+                                    <span className={`text-right font-mono text-[11px] font-bold ${breakdown.totalProfit < 0 ? 'text-red-700' : 'text-emerald-700'}`}>
+                                      {formatRp(breakdown.totalProfit)}
+                                    </span>
+                                  </div>
+                                )}
+                                {breakdown.hasEstimatedCost && (
+                                  <p className="text-[9px] leading-tight text-slate-400">
+                                    *Modal (est.) pakai 70% harga jual karena harga beli di Produk &amp; Jasa belum diisi.
+                                  </p>
+                                )}
                               </div>
                             </article>
                           );

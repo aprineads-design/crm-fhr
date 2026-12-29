@@ -440,7 +440,7 @@ export default function App() {
           <CRMMonitoring orders={crmOrders} customers={crmCustomers} />
         )}
         {activePage === 'crm-report-achievement' && (
-          <CRMReportAchievement orders={crmOrders} />
+          <CRMReportAchievement orders={crmOrders} inventory={crmInventory} />
         )}
         {activePage === 'crm-discussion' && <CRMDiskusi />}
         {activePage === 'crm-customer-analysis' && (
