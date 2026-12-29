@@ -221,8 +221,27 @@ export default function App() {
       if (p) setActivePage(p);
       else setActivePage('crm-dashboard');
     };
+    const handleSWMessage = (event: MessageEvent) => {
+      if (event.data?.type !== 'FHRCAR_NOTIFICATION_CLICK') return;
+      const targetPage = (event.data.page as PageType | null) ||
+        (typeof event.data.url === 'string' ? pathToPage(event.data.url) : null);
+      if (targetPage) {
+        setResumeId(null);
+        setEditingSPKOrder(null);
+        setSpkCustomer(null);
+        setActivePage(targetPage);
+        const newPath = pageToPath(targetPage);
+        if (window.location.pathname !== newPath) {
+          window.history.pushState({}, '', newPath);
+        }
+      }
+    };
     window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
+    navigator.serviceWorker?.addEventListener('message', handleSWMessage);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      navigator.serviceWorker?.removeEventListener('message', handleSWMessage);
+    };
   }, []);
 
   const startCustomerSPK = (customer: CustomerItem) => {
@@ -293,6 +312,8 @@ export default function App() {
       activePage={activePage}
       onNavigate={handleNavigate}
       onLogout={handleLogout}
+      orders={crmOrders}
+      inventory={crmInventory}
     >
       <ErrorBoundary>
         {activePage === 'crm-dashboard' && (

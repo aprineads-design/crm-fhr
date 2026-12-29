@@ -2,21 +2,24 @@ import '../../mobile-operations.css';
 import { InstallCRM } from './InstallCRM';
 import { CRMSettings } from './CRMSettings';
 import { Preferences, readPreferences, defaults } from './CRMPreferences';
+import { NotificationBell } from './NotificationBell';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   LayoutDashboard, Wrench, Package, ShoppingCart, Users, BarChart2,
   UserSquare2, MessageSquare, HelpCircle, ChevronDown,
-  ChevronRight, LogOut, Menu, X, Bell, Settings, Search, ChevronLeft,
-  UserCircle, Building2, FileText, BarChart3, TrendingDown, Star, GitMerge, BookOpen,
+  ChevronRight, LogOut, Menu, X, Settings, Search, ChevronLeft,
+  UserCircle, Building2, FileText, BookOpen,
   Receipt, CalendarDays, ClipboardList, Award
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { PageType } from '../../types';
+import { CRMOrder, InventoryItem, PageType } from '../../types';
 
 interface CRMLayoutProps {
   activePage: PageType;
   onNavigate: (page: PageType) => void;
   onLogout: () => void;
+  orders?: CRMOrder[];
+  inventory?: InventoryItem[];
   children: React.ReactNode;
 }
 
@@ -73,13 +76,14 @@ const navItems: NavItem[] = [
   { id: 'bantuan', label: 'Bantuan',                   icon: HelpCircle,    page: 'crm-dashboard' },
 ];
 
-export function CRMLayout({ activePage, onNavigate, onLogout, children }: CRMLayoutProps) {
+export function CRMLayout({ activePage, onNavigate, onLogout, orders = [], inventory = [], children }: CRMLayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const contentRef = useRef<HTMLElement>(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
+  const [unreadDiscussion, setUnreadDiscussion] = useState(0);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const [prefs, setPrefs] = useState(defaults);
@@ -216,6 +220,7 @@ export function CRMLayout({ activePage, onNavigate, onLogout, children }: CRMLay
             const isGroupActive = item.children?.some(c => c.id === activePage);
             const pinned = !!isGroupActive;
             const isOpen = pinned || openGroup === item.id;
+            const badgeCount = item.id === 'diskusi' ? unreadDiscussion : (item.badge ?? 0);
 
             if (item.page) {
               const isPageActive = item.id === 'settings' ? settingsPage : item.id !== 'bantuan' && item.page === activePage;
@@ -230,12 +235,12 @@ export function CRMLayout({ activePage, onNavigate, onLogout, children }: CRMLay
                 >
                   <Icon size={17} className="flex-shrink-0" />
                   {!collapsed && <span className="flex-1 text-left">{item.label}</span>}
-                  {!collapsed && item.badge && (
+                  {!collapsed && badgeCount > 0 && (
                     <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-red-500 text-white">
-                      {item.badge}
+                      {badgeCount > 99 ? '99+' : badgeCount}
                     </span>
                   )}
-                  {collapsed && item.badge && (
+                  {collapsed && badgeCount > 0 && (
                     <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-500"></span>
                   )}
                 </button>
@@ -257,9 +262,9 @@ export function CRMLayout({ activePage, onNavigate, onLogout, children }: CRMLay
                   {!collapsed && (
                     <>
                       <span className="flex-1 text-left">{item.label}</span>
-                      {item.badge && (
+                      {badgeCount > 0 && (
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-500 text-white">
-                          {item.badge}
+                          {badgeCount > 99 ? '99+' : badgeCount}
                         </span>
                       )}
                       {isOpen
@@ -267,7 +272,7 @@ export function CRMLayout({ activePage, onNavigate, onLogout, children }: CRMLay
                         : <ChevronRight size={13} className="text-white/30" />}
                     </>
                   )}
-                  {collapsed && item.badge && (
+                  {collapsed && badgeCount > 0 && (
                     <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-500"></span>
                   )}
                 </button>
@@ -341,10 +346,15 @@ export function CRMLayout({ activePage, onNavigate, onLogout, children }: CRMLay
 
           {/* Right actions */}
           <div className="flex items-center gap-1.5">
-            <button aria-label="Notifikasi" className="relative w-9 h-9 rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-100 transition-colors">
-              <Bell size={18} />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-500 ring-2 ring-white"></span>
-            </button>
+            <NotificationBell
+              user={currentUser}
+              orders={orders}
+              inventory={inventory}
+              defaultMinStock={prefs.minStock}
+              activePage={activePage}
+              onNavigate={(page) => { setDropdownOpen(false); handleNavClick(page); }}
+              onUnreadDiscussionChange={setUnreadDiscussion}
+            />
             <button onClick={() => { setDropdownOpen(false); handleNavClick('crm-settings'); }} aria-label="Pengaturan" title="Pengaturan" className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-100 transition-colors">
               <Settings size={18} />
             </button>
