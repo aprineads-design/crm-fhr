@@ -4,7 +4,7 @@ export const defaults = {
   name:'Admin', phone:'', position:'Admin',
   workshop:'FHRCAR Service', branch:'Cabang Utama', hotline:'0882-0079-35047',
   address:'Karanglewas, Banyumas, Jawa Tengah', website:'',
-  tagline:'BENGKEL KAKI MOBIL & EMERGENCY 24 JAM',
+  tagline:'SERVICE BERKALA & KAKI - KAKI MOBIL',
   logo:true, signatures:true, footer:'', tax:0, payment:'cash' as 'cash'|'transfer'|'kredit',
   minStock:5, showCosts:false, summary:true
 };
@@ -30,7 +30,8 @@ export function readPreferences(user: User | null): Values {
   if (
     oldTagline === 'AC MOBIL DAN VARIASI · WORKSHOP & LAYANAN TERPERCAYA' ||
     oldTagline === 'AC MOBIL DAN VARIASI' ||
-    oldTagline === 'SPESIALIS AC MOBIL DAN VARIASI'
+    oldTagline === 'SPESIALIS AC MOBIL DAN VARIASI' ||
+    oldTagline === 'BENGKEL KAKI MOBIL & EMERGENCY 24 JAM'
   ) stored = { ...stored, tagline: defaults.tagline };
   for (const key of Object.keys(defaults) as (keyof Values)[]) {
     if (typeof stored?.[key] === typeof defaults[key]) Object.assign(base,{[key]:stored[key]});

@@ -172,7 +172,7 @@ function NotaAkhirPrint({ data, customer }: { data: any; customer: CustomerItem 
           <img src="/logo-login.png" alt="FHRCAR Service" className="h-10 w-auto object-contain" onError={e => (e.currentTarget.style.display='none')} />
           <div>
             <h2 className="text-xl font-black text-slate-900 leading-none">FHRCAR SERVICE</h2>
-            <p className="text-[11px] text-slate-500">Bengkel Kaki Mobil &amp; Emergency 24 Jam</p>
+            <p className="text-[11px] text-slate-500">Service Berkala &amp; Kaki - Kaki Mobil</p>
           </div>
         </div>
         <p className="text-xs text-slate-500">Karanglewas, Banyumas · 0882-0079-35047</p>
