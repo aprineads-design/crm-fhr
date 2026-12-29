@@ -642,7 +642,7 @@ export function CRMLembarPemeriksaan() {
                       FHRCAR SERVICE
                     </h1>
                     <p className="text-xs sm:text-sm font-extrabold text-red-600 italic">
-                      "Spesialis AC Mobil dan Variasi"
+                      "Bengkel Kaki Mobil & Emergency 24 Jam"
                     </p>
                     <p className="text-[10px] sm:text-xs text-slate-500 mt-0.5">
                       Karanglewas, Banyumas, Jawa Tengah · Siaga 24 Jam
@@ -905,7 +905,7 @@ export function CRMLembarPemeriksaan() {
                 FHRCAR SERVICE
               </h1>
               <p className="text-[9px] font-bold text-red-600 italic leading-none mt-0.5">
-                "Spesialis AC Mobil dan Variasi"
+                "Bengkel Kaki Mobil & Emergency 24 Jam"
               </p>
               <p className="text-[7.5px] text-slate-500 leading-none mt-0.5">
                 Karanglewas, Banyumas, Jawa Tengah · Siaga 24 Jam
