@@ -1,6 +1,7 @@
 import { supabase } from '../../lib/supabase';
 import { usePreferences } from './CRMPreferences';
 import { kmDisplay } from '../../lib/odometer';
+import { buildServiceBookWaUrl } from '../../lib/serviceBook';
 import React, { useState, useMemo } from 'react';
 import {
   Users, Search, Plus, Phone, MessageSquare, Car,
@@ -589,9 +590,7 @@ export function CRMCustomers({
                           {/* Kirim Buku Servis via WA */}
                           {c.phone && (
                             <a
-                              href={`https://wa.me/${c.phone.replace(/\D/g, '').replace(/^0/, '62')}?text=${encodeURIComponent(
-                                'Halo ' + c.name + ', silakan buka Buku Servis Digital FHRCAR Service di ' + new URL('/buku-servis', import.meta.env.VITE_WEBSITE_URL || window.location.origin).href
-                              )}`}
+                              href={buildServiceBookWaUrl(c.name, c.phone)}
                               target="_blank"
                               rel="noopener noreferrer"
                               title="Kirim Link Buku Servis Digital via WhatsApp"

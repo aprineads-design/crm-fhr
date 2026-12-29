@@ -1,4 +1,5 @@
 import { customerTypeLookup } from '../../lib/spkCustomerType';
+import { buildServiceBookWaUrl } from '../../lib/serviceBook';
 import { SPKDetail } from './SPKDetail';
 import React, { useState, useMemo } from 'react';
 import { 
@@ -26,13 +27,6 @@ const STATUS_CONFIG: Record<OrderStatus, { label: string; bg: string; text: stri
   completed: { label: 'Selesai',        bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200' },
   cancelled: { label: 'Dibatalkan',     bg: 'bg-slate-100',  text: 'text-slate-600',   border: 'border-slate-200' },
 };
-
-function serviceBookUrl(order: CRMOrder) {
-  const base = import.meta.env.VITE_WEBSITE_URL || window.location.origin;
-  const url = new URL('/buku-servis', base);
-  url.searchParams.set('spk', order.spkNumber || order.id);
-  return url.toString();
-}
 
 const MONTH_NAMES = [
   { val: 'all', label: 'Semua Bulan' },
@@ -729,9 +723,7 @@ export function CRMServiceOrder({
                           {/* 📲 Kirim Link Buku Servis Digital */}
                           {o.phone && (
                             <a
-                              href={`https://wa.me/${o.phone.replace(/\D/g, '').replace(/^0/, '62')}?text=${encodeURIComponent(
-                                'Halo ' + o.customerName + ', buku servis FHRCAR Service untuk SPK ' + (o.spkNumber || o.id) + ' dapat dibuka di ' + serviceBookUrl(o)
-                              )}`}
+                              href={buildServiceBookWaUrl(o.customerName, o.phone, o.spkNumber || o.id)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="p-1.5 rounded border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 transition-colors"

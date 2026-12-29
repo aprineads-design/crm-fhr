@@ -4,6 +4,7 @@ import { partUnit, partUnitOptions } from '../../types';
 import { NotaCorporatePrint, ReminderPanel } from './ServiceInvoice';
 import type { ServiceReminder } from '../../types';
 import { customerTypeLookup } from '../../lib/spkCustomerType';
+import { buildServiceBookWaUrl } from '../../lib/serviceBook';
 import { kmDigits } from '../../lib/odometer';
 import React, { useState, useMemo, useCallback } from 'react';
 import {
@@ -2042,9 +2043,7 @@ export function CRMSPKCreate({ orders = [], customers = [], employees = [], inve
                       </button>
                       {selectedCustomer?.phone && (
                         <a
-                          href={`https://wa.me/${selectedCustomer.phone.replace(/\D/g, '').replace(/^0/, '62')}?text=${encodeURIComponent(
-                            'Halo ' + selectedCustomer.name + ', terima kasih sudah servis di FHRCAR Service. Buku servis untuk SPK ' + spkNumber + ' bisa dibuka di ' + new URL('/buku-servis?spk=' + encodeURIComponent(spkNumber), import.meta.env.VITE_WEBSITE_URL || window.location.origin).href
-                          )}`}
+                          href={buildServiceBookWaUrl(selectedCustomer.name, selectedCustomer.phone, spkNumber)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded transition-all flex items-center gap-1.5"
