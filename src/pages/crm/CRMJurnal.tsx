@@ -927,17 +927,17 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
           <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Tabel data, geser ke samping">
             <table className="crm-records w-full text-xs">
               <thead>
-                <tr className="bg-slate-50 text-slate-700 border-b border-slate-200">
+                <tr className="bg-slate-800 text-white">
                   <th className="px-3 py-2.5 text-left font-bold text-[11px] whitespace-nowrap">TANGGAL</th>
                   <th className="px-3 py-2.5 text-left font-bold text-[11px] whitespace-nowrap">REF</th>
                   <th className="px-3 py-2.5 text-left font-bold text-[11px] min-w-[220px]">KETERANGAN</th>
                   <th className="px-3 py-2.5 text-center font-bold text-[11px]">TIPE</th>
                   <th className="px-3 py-2.5 text-left font-bold text-[11px] whitespace-nowrap">NO AKUN (D)</th>
                   <th className="px-3 py-2.5 text-left font-bold text-[11px] min-w-[130px]">NAMA AKUN (D)</th>
-                  <th className="px-3 py-2.5 text-right font-bold text-[11px] text-emerald-700 whitespace-nowrap">DEBET</th>
+                  <th className="px-3 py-2.5 text-right font-bold text-[11px] text-emerald-300 whitespace-nowrap">DEBET</th>
                   <th className="px-3 py-2.5 text-left font-bold text-[11px] whitespace-nowrap">NO AKUN (K)</th>
                   <th className="px-3 py-2.5 text-left font-bold text-[11px] min-w-[130px]">NAMA AKUN (K)</th>
-                  <th className="px-3 py-2.5 text-right font-bold text-[11px] text-red-700 whitespace-nowrap">KREDIT</th>
+                  <th className="px-3 py-2.5 text-right font-bold text-[11px] text-red-300 whitespace-nowrap">KREDIT</th>
                   <th className="px-3 py-2.5 text-center font-bold text-[11px]">AKSI</th>
                 </tr>
               </thead>
@@ -990,40 +990,40 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
               </tbody>
               {filtered.length > 0 && (
                 <tfoot>
-                  <tr className="bg-slate-100 text-slate-900 border-t-2 border-slate-200">
+                  <tr className="bg-slate-800 text-white border-t border-slate-700">
                     <td colSpan={6} className="px-3 py-3 font-bold text-sm text-right">TOTAL MUTASI JURNAL</td>
-                    <td className="px-3 py-3 text-right font-bold text-emerald-700 text-sm whitespace-nowrap">{formatRp(totalDebet)}</td>
+                    <td className="px-3 py-3 text-right font-bold text-emerald-300 text-sm whitespace-nowrap">{formatRp(totalDebet)}</td>
                     <td colSpan={2} className="px-3 py-3" />
-                    <td className="px-3 py-3 text-right font-bold text-red-700 text-sm whitespace-nowrap">{formatRp(totalKredit)}</td>
+                    <td className="px-3 py-3 text-right font-bold text-red-300 text-sm whitespace-nowrap">{formatRp(totalKredit)}</td>
                     <td className="px-3 py-3" />
                   </tr>
-                  <tr className="bg-slate-50 text-slate-700 border-t border-slate-200 text-xs">
+                  <tr className="bg-slate-900 text-slate-200 text-xs">
                     <td colSpan={11} className="px-3 py-2.5">
                       <div className="flex items-center justify-between flex-wrap gap-3">
                         <div className="flex items-center gap-4 flex-wrap">
                           <span className="inline-flex items-center gap-1.5">
-                            <Banknote className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                            Total Cash Masuk: <b className="text-emerald-700 font-mono">{formatRp(summary.totalCash)}</b>
+                            <Banknote className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                            Total Cash Masuk: <b className="text-emerald-400 font-mono">{formatRp(summary.totalCash)}</b>
                           </span>
                           <span className="inline-flex items-center gap-1.5">
-                            <CreditCard className="w-3.5 h-3.5 text-red-600 shrink-0" />
-                            Total TF Masuk: <b className="text-red-700 font-mono">{formatRp(summary.totalTF)}</b>
+                            <CreditCard className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                            Total TF Masuk: <b className="text-red-400 font-mono">{formatRp(summary.totalTF)}</b>
                           </span>
                           <span className="inline-flex items-center gap-1.5">
-                            <ArrowDownRight className="w-3.5 h-3.5 text-red-600 shrink-0" />
-                            Total Pengeluaran: <b className="text-red-700 font-mono">{formatRp(summary.keluarKas + summary.keluarBank)}</b>
+                            <ArrowDownRight className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                            Total Pengeluaran: <b className="text-red-400 font-mono">{formatRp(summary.keluarKas + summary.keluarBank)}</b>
                           </span>
                           {(summary.transferKasToBank > 0 || summary.transferBankToKas > 0) && (
                             <span className="inline-flex items-center gap-1.5">
-                              <ArrowLeftRight className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                              Pengalihan Dana: <b className="text-sky-700 font-mono">{formatRp(summary.transferKasToBank + summary.transferBankToKas)}</b>
+                              <ArrowLeftRight className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                              Pengalihan Dana: <b className="text-sky-300 font-mono">{formatRp(summary.transferKasToBank + summary.transferBankToKas)}</b>
                             </span>
                           )}
                         </div>
                         <div>
                           {isBalanced
-                            ? <span className="inline-flex items-center gap-1 text-emerald-700 font-bold"><CheckCircle className="w-3.5 h-3.5" /> Jurnal seimbang (balanced)</span>
-                            : <span className="inline-flex items-center gap-1 text-red-700 font-bold"><AlertCircle className="w-3.5 h-3.5" /> Tidak seimbang — selisih {formatRp(Math.abs(totalDebet - totalKredit))}</span>
+                            ? <span className="inline-flex items-center gap-1 text-emerald-400 font-bold"><CheckCircle className="w-3.5 h-3.5" /> Jurnal seimbang (balanced)</span>
+                            : <span className="inline-flex items-center gap-1 text-red-400 font-bold"><AlertCircle className="w-3.5 h-3.5" /> Tidak seimbang — selisih {formatRp(Math.abs(totalDebet - totalKredit))}</span>
                           }
                         </div>
                       </div>
