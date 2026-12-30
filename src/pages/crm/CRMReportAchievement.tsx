@@ -89,6 +89,8 @@ function getBreakdown(order: CRMOrder, inventory: InventoryItem[] = []) {
           name: item.materialDesc?.trim() || `${item.nama || 'Paket jasa'} · material paket`,
           amount: material,
           isPackageMaterial: true,
+          cost: 0,
+          profit: material,
         });
       }
     } else {
@@ -125,7 +127,8 @@ function getBreakdown(order: CRMOrder, inventory: InventoryItem[] = []) {
 
   const jasa = jasaItems.reduce((sum, item) => sum + item.amount, 0);
   const material = materialItems.reduce((sum, item) => sum + item.amount, 0);
-  const sparepartProfit = sparepartSell - sparepartCost;
+  // Alokasi material paket (modal HPP = 0) ikut masuk ke keuntungan sparepart, selaras dengan CRMJurnal & CRMDashboard.
+  const sparepartProfit = sparepartSell - sparepartCost + materialPaket;
 
   return {
     jasa,
@@ -351,7 +354,7 @@ export function CRMReportAchievement({ orders, inventory = [] }: CRMReportAchiev
                     {(dayMaterialPaket > 0 || knownBreakdowns.length < dayOrders.length) && (
                       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[10px] sm:col-span-3">
                         {dayMaterialPaket > 0 && (
-                          <span className="text-slate-600">Alokasi material paket hari ini: <strong className="font-mono text-slate-800">{formatRp(dayMaterialPaket)}</strong></span>
+                          <span className="text-slate-600">Alokasi material paket hari ini: <strong className="font-mono text-slate-800">{formatRp(dayMaterialPaket)}</strong> (sudah masuk untung sparepart)</span>
                         )}
                         {knownBreakdowns.length < dayOrders.length && (
                           <span className="text-amber-700">Ada SPK yang belum menyimpan rincian jasa atau sparepart.</span>
@@ -432,7 +435,12 @@ export function CRMReportAchievement({ orders, inventory = [] }: CRMReportAchiev
                                             <span className="shrink-0 font-mono font-semibold text-slate-800">{formatRp(item.amount)}</span>
                                           </div>
                                           {item.isPackageMaterial ? (
-                                            <p className="text-[9px] text-slate-400">Alokasi material paket</p>
+                                            <p className="text-[9px] leading-tight text-slate-500">
+                                              Alokasi material paket •{' '}
+                                              <span className="font-semibold text-emerald-700">
+                                                Untung {formatRp(item.profit || 0)}
+                                              </span>
+                                            </p>
                                           ) : (
                                             <p className="text-[9px] leading-tight text-slate-500">
                                               Modal {formatRp(item.cost || 0)}{item.isEstimated ? ' (est.)' : ''} •{' '}
@@ -483,12 +491,12 @@ export function CRMReportAchievement({ orders, inventory = [] }: CRMReportAchiev
                                         Jual {formatRp(breakdown.sparepartSell)} − Modal {formatRp(breakdown.sparepartCost)}
                                         {breakdown.hasEstimatedCost ? ' (est.)' : ''}
                                       </p>
-                                    ) : (
+                                    ) : breakdown.materialPaket === 0 ? (
                                       <p className="mt-0.5 text-[9px] leading-tight text-slate-500">Tidak ada item sparepart</p>
-                                    )}
+                                    ) : null}
                                     {breakdown.materialPaket > 0 && (
                                       <p className="mt-0.5 text-[9px] leading-tight text-slate-600">
-                                        + Material paket: <span className="font-mono font-semibold">{formatRp(breakdown.materialPaket)}</span>
+                                        {breakdown.sparepartCount > 0 ? '+ ' : ''}Material paket: <span className="font-mono font-semibold">{formatRp(breakdown.materialPaket)}</span>
                                       </p>
                                     )}
                                   </div>
