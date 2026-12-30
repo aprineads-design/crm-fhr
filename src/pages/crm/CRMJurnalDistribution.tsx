@@ -1,5 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, ArrowDownRight, ArrowRight, CalendarDays, Percent, Users, Wallet, Wrench } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowDownRight,
+  ArrowRight,
+  CalendarDays,
+  Landmark,
+  Package,
+  Percent,
+  TrendingUp,
+  Users,
+  Wallet,
+  Wrench,
+} from 'lucide-react';
 import { CRMOrder, InventoryItem, PageType } from '../../types';
 import {
   getLocalJournalEntries,
@@ -56,19 +68,54 @@ export function CRMJurnalDistribution({ orders, onNavigate }: CRMJurnalDistribut
   const distribution = useMemo(() => {
     let totalJasa = 0;
     let serviceOrderCount = 0;
+    let sparepartSell = 0;
+    let sparepartCost = 0;
+    let materialPaket = 0;
+    let sparepartOrderCount = 0;
+    let hasEstimatedCost = false;
 
     orders.forEach(order => {
       if (order.status === 'cancelled' || !order.totalPrice) return;
-      const journalDate = order.createdAt?.split('T')[0] || '';
+      const journalDate = order.createdAt?.split('T')[0] || order.serviceDate || '';
       if (journalDate < range.start || journalDate > range.end) return;
 
-      const orderJasa = (order.jasaList || []).reduce((sum, item) => {
-        if (!item.nama || item.harga <= 0) return sum;
-        return sum + getJasaMaterialSplit(item, inventory).porsiBengkel;
-      }, 0);
+      let orderJasa = 0;
+      let orderMaterialPaket = 0;
+      (order.jasaList || []).forEach(item => {
+        if (!item.nama || item.harga <= 0) return;
+        const { porsiBengkel, porsiMaterial } = getJasaMaterialSplit(item, inventory);
+        orderJasa += porsiBengkel;
+        if (porsiMaterial > 0) orderMaterialPaket += porsiMaterial;
+      });
       if (orderJasa > 0) {
         serviceOrderCount += 1;
         totalJasa += orderJasa;
+      }
+
+      let orderPartSell = 0;
+      let orderPartCost = 0;
+      (order.spareparts || []).forEach(part => {
+        if (!part.nama || part.qty <= 0) return;
+        const key = part.nama.trim().toLowerCase();
+        const matchedInv = inventory.find(
+          inv =>
+            (part.inventoryId && inv.id === part.inventoryId) ||
+            (part.id && (inv.id === part.id || inv.skuCode === part.id)) ||
+            (inv.name?.trim().toLowerCase() === key)
+        );
+        const sellUnit = part.hargaSatuan || 0;
+        const hasBuyPrice = Boolean(matchedInv?.buyPrice && matchedInv.buyPrice > 0);
+        const buyUnit = hasBuyPrice ? matchedInv!.buyPrice : Math.round(sellUnit * 0.7);
+        if (!hasBuyPrice && sellUnit > 0) hasEstimatedCost = true;
+        orderPartSell += sellUnit * part.qty;
+        orderPartCost += buyUnit * part.qty;
+      });
+
+      if (orderPartSell > 0 || orderMaterialPaket > 0) {
+        sparepartOrderCount += 1;
+        sparepartSell += orderPartSell;
+        sparepartCost += orderPartCost;
+        materialPaket += orderMaterialPaket;
       }
     });
 
@@ -88,6 +135,22 @@ export function CRMJurnalDistribution({ orders, onNavigate }: CRMJurnalDistribut
       0
     );
 
+    // Pengeluaran riil dari Jurnal Toko bulan terpilih (pengurang keuntungan sparepart)
+    const storeExpenses = journalEntries
+      .filter(entry => {
+        const kategori = entry.kategoriJurnal || 'toko';
+        if (kategori !== 'toko') return false;
+        if (entry.type !== 'manual_pengeluaran') return false;
+        if (!entry.tanggal || entry.tanggal < range.start || entry.tanggal > range.end) return false;
+        return true;
+      })
+      .sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+
+    const totalStoreExpenses = storeExpenses.reduce(
+      (sum, entry) => sum + (entry.kredit || entry.debet || 0),
+      0
+    );
+
     const netJasa = totalJasa - totalExpenses;
     const distributableBase = Math.max(0, netJasa);
 
@@ -96,6 +159,15 @@ export function CRMJurnalDistribution({ orders, onNavigate }: CRMJurnalDistribut
     const fahar = Math.round(employeePool * 0.4);
     const aji = Math.round(employeePool * 0.4);
     const apri = employeePool - fahar - aji;
+
+    const sparepartGrossProfit = sparepartSell - sparepartCost + materialPaket;
+    const netSparepartProfit = sparepartGrossProfit - totalStoreExpenses;
+    const sparepartDistributable = Math.max(0, netSparepartProfit);
+
+    // Alokasi transfer ke rekening bank
+    const bankNobuFahar = sparepartDistributable;
+    const bankNobuAji = employeePool; // 60% dari sisa jasa bersih
+    const bankSeabank = operational; // 40% dari sisa jasa bersih
 
     return {
       totalJasa,
@@ -111,6 +183,20 @@ export function CRMJurnalDistribution({ orders, onNavigate }: CRMJurnalDistribut
         { name: 'Aji', share: '40% dari bagian karyawan', totalShare: '24%', amount: aji },
         { name: 'Apri', share: '20% dari bagian karyawan', totalShare: '12%', amount: apri },
       ],
+      sparepartSell,
+      sparepartCost,
+      materialPaket,
+      sparepartOrderCount,
+      hasEstimatedCost,
+      sparepartGrossProfit,
+      storeExpenses,
+      totalStoreExpenses,
+      netSparepartProfit,
+      sparepartDistributable,
+      bankNobuFahar,
+      bankNobuAji,
+      bankSeabank,
+      totalBankTransfer: bankNobuFahar + bankNobuAji + bankSeabank,
     };
   }, [orders, inventory, journalEntries, range.start, range.end]);
 
@@ -127,6 +213,7 @@ export function CRMJurnalDistribution({ orders, onNavigate }: CRMJurnalDistribut
   ];
 
   const isDeficit = distribution.netJasa < 0;
+  const isSparepartDeficit = distribution.netSparepartProfit < 0;
 
   return (
     <div className="min-h-screen w-full min-w-0 bg-[#f4f6fb] pb-8 font-sans">
@@ -164,12 +251,12 @@ export function CRMJurnalDistribution({ orders, onNavigate }: CRMJurnalDistribut
                 <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-60" />
                 <span className="relative inline-flex size-2.5 rounded-full bg-emerald-600" />
               </span>
-              <p className="text-xs font-bold text-emerald-700">Mengikuti perubahan SPK &amp; Jurnal Bengkel</p>
+              <p className="text-xs font-bold text-emerald-700">Mengikuti perubahan SPK, Jurnal Bengkel &amp; Jurnal Toko</p>
             </div>
-            <h2 className="mt-2 text-base font-bold text-slate-900">Pembagian sisa jasa bersih bengkel</h2>
+            <h2 className="mt-2 text-base font-bold text-slate-900">Pembagian sisa jasa bersih &amp; keuntungan sparepart</h2>
             <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">
-              Dasar pembagian dihitung dari <strong>total jasa servis dikurangi pengeluaran Jurnal Bengkel</strong> pada bulan terpilih.
-              Nilai material, sparepart, dan pengalihan dana Kas ↔ Bank tidak memengaruhi dasar pembagian.
+              Dasar pembagian jasa dihitung dari <strong>total jasa servis dikurangi pengeluaran Jurnal Bengkel</strong> pada bulan terpilih.
+              Keuntungan bersih sparepart (termasuk alokasi material paket dikurangi pengeluaran Jurnal Toko) ditampilkan terpisah dan dialokasikan ke rekening bank di bagian bawah.
             </p>
           </div>
           <button
@@ -366,9 +453,267 @@ export function CRMJurnalDistribution({ orders, onNavigate }: CRMJurnalDistribut
           </div>
         </section>
 
+        <section className="overflow-hidden rounded border border-slate-200 bg-white" aria-labelledby="sparepart-profit-heading">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-5">
+            <div>
+              <div className="flex items-center gap-2">
+                <Package size={16} className="text-amber-600" />
+                <h2 id="sparepart-profit-heading" className="text-sm font-bold text-slate-900">Keuntungan sparepart · {selectedMonth}</h2>
+              </div>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Dihitung dari (penjualan sparepart − modal HPP + alokasi material paket) dikurangi pengeluaran manual Jurnal Toko.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('crm-jurnal-toko')}
+              className="inline-flex items-center gap-1.5 rounded border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+            >
+              Buka jurnal toko <ArrowRight size={14} />
+            </button>
+          </div>
+
+          {isSparepartDeficit && (
+            <div className="mx-4 mt-3 flex items-start gap-2.5 rounded border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 sm:mx-5">
+              <AlertCircle size={16} className="mt-0.5 shrink-0 text-amber-600" />
+              <p className="leading-relaxed">
+                Pengeluaran Jurnal Toko bulan ini ({formatRp(distribution.totalStoreExpenses)}) melebihi keuntungan kotor sparepart ({formatRp(distribution.sparepartGrossProfit)})
+                sebesar <strong>{formatRp(Math.abs(distribution.netSparepartProfit))}</strong>. Alokasi BANK NOBU FAHAR otomatis dihitung <strong>Rp 0</strong> agar tidak bernilai minus.
+              </p>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4 sm:p-5">
+            <article className="rounded border border-slate-200 bg-slate-50/40 p-3.5">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Penjualan sparepart</p>
+              <p className="mt-1.5 break-words text-lg font-extrabold tabular-nums text-slate-900">{formatRp(distribution.sparepartSell)}</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                {distribution.sparepartOrderCount} SPK • + material paket {formatRp(distribution.materialPaket)}
+              </p>
+            </article>
+            <article className="rounded border border-slate-200 bg-slate-50/40 p-3.5">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                Modal sparepart (HPP){distribution.hasEstimatedCost ? ' · est.' : ''}
+              </p>
+              <p className="mt-1.5 break-words text-lg font-extrabold tabular-nums text-slate-800">
+                {distribution.sparepartCost > 0 ? `- ${formatRp(distribution.sparepartCost)}` : formatRp(0)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                {distribution.hasEstimatedCost ? 'Sebagian pakai est. 70% harga jual' : 'Sesuai harga beli inventori'}
+              </p>
+            </article>
+            <article className="rounded border border-amber-200 bg-amber-50/30 p-3.5">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-amber-700">Pengeluaran toko</p>
+              <p className="mt-1.5 break-words text-lg font-extrabold tabular-nums text-amber-700">
+                {distribution.totalStoreExpenses > 0 ? `- ${formatRp(distribution.totalStoreExpenses)}` : formatRp(0)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-500">{distribution.storeExpenses.length} transaksi pengeluaran manual</p>
+            </article>
+            <article className={`rounded border p-3.5 ${isSparepartDeficit ? 'border-red-300 bg-red-50/40' : 'border-emerald-200 bg-emerald-50/40'}`}>
+              <div className="flex items-center justify-between gap-2">
+                <p className={`text-[10px] font-bold uppercase tracking-wide ${isSparepartDeficit ? 'text-red-700' : 'text-emerald-700'}`}>
+                  Keuntungan bersih sparepart
+                </p>
+                <TrendingUp size={15} className={isSparepartDeficit ? 'text-red-600' : 'text-emerald-600'} />
+              </div>
+              <p className={`mt-1.5 break-words text-lg font-extrabold tabular-nums ${isSparepartDeficit ? 'text-red-700' : 'text-emerald-700'}`}>
+                {distribution.netSparepartProfit < 0
+                  ? `- ${formatRp(Math.abs(distribution.netSparepartProfit))}`
+                  : formatRp(distribution.netSparepartProfit)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-500">Masuk ke BANK NOBU FAHAR</p>
+            </article>
+          </div>
+
+          <div className="overflow-x-auto border-t border-slate-100">
+            <table className="crm-records w-full min-w-[600px] text-left text-xs">
+              <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-4 py-2.5 sm:px-5">Komponen sparepart</th>
+                  <th className="px-4 py-2.5">Keterangan</th>
+                  <th className="px-4 py-2.5 text-right sm:px-5">Jumlah</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                <tr>
+                  <td className="px-4 py-2.5 font-semibold text-slate-800 sm:px-5">Penjualan sparepart fisik</td>
+                  <td className="px-4 py-2.5 text-slate-500">Total harga jual item sparepart SPK</td>
+                  <td className="px-4 py-2.5 text-right font-mono font-semibold text-slate-800 sm:px-5">{formatRp(distribution.sparepartSell)}</td>
+                </tr>
+                <tr>
+                  <td className="px-4 py-2.5 font-semibold text-slate-800 sm:px-5">Modal sparepart (HPP)</td>
+                  <td className="px-4 py-2.5 text-slate-500">
+                    {distribution.hasEstimatedCost ? 'Harga beli inventori (item belum diisi pakai est. 70%)' : 'Harga beli inventori'}
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-mono font-semibold text-slate-700 sm:px-5">
+                    {distribution.sparepartCost > 0 ? `- ${formatRp(distribution.sparepartCost)}` : formatRp(0)}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-4 py-2.5 font-semibold text-slate-800 sm:px-5">Alokasi material paket</td>
+                  <td className="px-4 py-2.5 text-slate-500">Porsi material paket jasa (modal Rp 0)</td>
+                  <td className="px-4 py-2.5 text-right font-mono font-semibold text-emerald-700 sm:px-5">{formatRp(distribution.materialPaket)}</td>
+                </tr>
+                <tr className="bg-slate-50/60 font-semibold">
+                  <td className="px-4 py-2.5 text-slate-800 sm:px-5">Keuntungan kotor sparepart</td>
+                  <td className="px-4 py-2.5 text-slate-500">Penjualan − Modal + Material paket</td>
+                  <td className="px-4 py-2.5 text-right font-mono text-slate-900 sm:px-5">{formatRp(distribution.sparepartGrossProfit)}</td>
+                </tr>
+                <tr className="bg-amber-50/40">
+                  <td className="px-4 py-2.5 font-semibold text-amber-800 sm:px-5">Pengeluaran Jurnal Toko</td>
+                  <td className="px-4 py-2.5 text-amber-700">{distribution.storeExpenses.length} transaksi pengeluaran manual</td>
+                  <td className="px-4 py-2.5 text-right font-mono font-semibold text-amber-700 sm:px-5">
+                    {distribution.totalStoreExpenses > 0 ? `- ${formatRp(distribution.totalStoreExpenses)}` : formatRp(0)}
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot className={`border-t-2 border-slate-200 font-bold ${isSparepartDeficit ? 'bg-red-50/60' : 'bg-emerald-50/60'}`}>
+                <tr>
+                  <td className={`px-4 py-3 sm:px-5 ${isSparepartDeficit ? 'text-red-900' : 'text-emerald-900'}`} colSpan={2}>
+                    Keuntungan bersih sparepart · {selectedMonth}
+                  </td>
+                  <td className={`px-4 py-3 text-right font-mono sm:px-5 ${isSparepartDeficit ? 'text-red-700' : 'text-emerald-800'}`}>
+                    {distribution.netSparepartProfit < 0
+                      ? `- ${formatRp(Math.abs(distribution.netSparepartProfit))}`
+                      : formatRp(distribution.netSparepartProfit)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </section>
+
+        <section className="overflow-hidden rounded border border-slate-200 bg-white" aria-labelledby="store-expense-deduction-heading">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 sm:px-5">
+            <div>
+              <h2 id="store-expense-deduction-heading" className="text-sm font-bold text-slate-900">Pengeluaran pengurang sparepart · {selectedMonth}</h2>
+              <p className="mt-0.5 text-xs text-slate-500">Daftar pengeluaran manual dari Jurnal Toko yang otomatis mengurangi keuntungan sparepart.</p>
+            </div>
+            <span className="rounded border border-amber-200 bg-amber-50 px-2.5 py-1 font-mono text-xs font-bold text-amber-700">
+              {distribution.totalStoreExpenses > 0 ? `- ${formatRp(distribution.totalStoreExpenses)}` : formatRp(0)}
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="crm-records w-full min-w-[540px] text-left text-xs">
+              <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-4 py-2.5 sm:px-5">Tanggal</th>
+                  <th className="px-4 py-2.5">Keterangan</th>
+                  <th className="px-4 py-2.5">Sumber Dana</th>
+                  <th className="px-4 py-2.5 text-right sm:px-5">Jumlah</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {distribution.storeExpenses.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-6 text-center text-xs text-slate-500">
+                      Belum ada pengeluaran manual di Jurnal Toko pada bulan ini.
+                    </td>
+                  </tr>
+                ) : (
+                  distribution.storeExpenses.map(entry => (
+                    <tr key={entry.id} className="hover:bg-slate-50/70">
+                      <td className="whitespace-nowrap px-4 py-2.5 font-medium text-slate-700 sm:px-5">{formatShortDate(entry.tanggal)}</td>
+                      <td className="px-4 py-2.5 font-medium text-slate-800">{entry.keterangan}</td>
+                      <td className="whitespace-nowrap px-4 py-2.5 text-slate-500">
+                        {entry.sumberDana === 'kas_tangan' ? 'Kas di Tangan' : 'Bank'}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-2.5 text-right font-mono font-bold text-red-600 sm:px-5">
+                        - {formatRp(entry.kredit || entry.debet || 0)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="overflow-hidden rounded border border-slate-200 bg-white" aria-labelledby="bank-allocation-heading">
+          <div className="border-b border-slate-100 px-4 py-3 sm:px-5">
+            <div className="flex items-center gap-2">
+              <Landmark size={16} className="text-red-600" />
+              <h2 id="bank-allocation-heading" className="text-sm font-bold text-slate-900">Pembagian rekening bank · {selectedMonth}</h2>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Ringkasan transfer bulanan: keuntungan bersih sparepart masuk ke BANK NOBU FAHAR, sedangkan sisa jasa bersih dibagi 60% ke BANK NOBU AJI/BCA dan 40% ke BANK SEABANK.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-3 sm:p-5">
+            <article className="rounded border border-amber-200 bg-amber-50/40 p-4">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-amber-800">BANK NOBU FAHAR</p>
+              <p className="mt-2 break-words font-mono text-xl font-extrabold tabular-nums text-amber-900">
+                {formatRp(distribution.bankNobuFahar)}
+              </p>
+              <p className="mt-1 text-[11px] text-slate-600">Total bersih keuntungan sparepart</p>
+            </article>
+            <article className="rounded border border-emerald-200 bg-emerald-50/40 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-800">BANK NOBU AJI/BCA</p>
+                <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">60%</span>
+              </div>
+              <p className="mt-2 break-words font-mono text-xl font-extrabold tabular-nums text-emerald-800">
+                {formatRp(distribution.bankNobuAji)}
+              </p>
+              <p className="mt-1 text-[11px] text-slate-600">60% dari jumlah bersih jasa</p>
+            </article>
+            <article className="rounded border border-red-200 bg-red-50/40 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-red-700">BANK SEABANK</p>
+                <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">40%</span>
+              </div>
+              <p className="mt-2 break-words font-mono text-xl font-extrabold tabular-nums text-red-700">
+                {formatRp(distribution.bankSeabank)}
+              </p>
+              <p className="mt-1 text-[11px] text-slate-600">40% dari jumlah bersih jasa</p>
+            </article>
+          </div>
+
+          <div className="overflow-x-auto border-t border-slate-100">
+            <table className="crm-records w-full min-w-[540px] text-left text-xs">
+              <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-4 py-2.5 sm:px-5">Rekening tujuan</th>
+                  <th className="px-4 py-2.5">Sumber alokasi</th>
+                  <th className="px-4 py-2.5 text-right">Porsi</th>
+                  <th className="px-4 py-2.5 text-right sm:px-5">Jumlah transfer</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                <tr>
+                  <td className="px-4 py-3 font-bold text-slate-900 sm:px-5">BANK NOBU FAHAR</td>
+                  <td className="px-4 py-3 text-slate-500">Total bersih keuntungan sparepart</td>
+                  <td className="px-4 py-3 text-right font-semibold text-slate-700">100% sparepart</td>
+                  <td className="px-4 py-3 text-right font-mono font-bold text-amber-800 sm:px-5">{formatRp(distribution.bankNobuFahar)}</td>
+                </tr>
+                <tr>
+                  <td className="px-4 py-3 font-bold text-slate-900 sm:px-5">BANK NOBU AJI/BCA</td>
+                  <td className="px-4 py-3 text-slate-500">Jumlah bersih jasa (setara bagian karyawan)</td>
+                  <td className="px-4 py-3 text-right font-semibold text-slate-700">60% jasa</td>
+                  <td className="px-4 py-3 text-right font-mono font-bold text-emerald-700 sm:px-5">{formatRp(distribution.bankNobuAji)}</td>
+                </tr>
+                <tr>
+                  <td className="px-4 py-3 font-bold text-slate-900 sm:px-5">BANK SEABANK</td>
+                  <td className="px-4 py-3 text-slate-500">Jumlah bersih jasa (setara operasional)</td>
+                  <td className="px-4 py-3 text-right font-semibold text-slate-700">40% jasa</td>
+                  <td className="px-4 py-3 text-right font-mono font-bold text-red-700 sm:px-5">{formatRp(distribution.bankSeabank)}</td>
+                </tr>
+              </tbody>
+              <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-bold">
+                <tr>
+                  <td className="px-4 py-3 text-slate-900 sm:px-5" colSpan={3}>Total alokasi transfer 3 bank</td>
+                  <td className="px-4 py-3 text-right font-mono text-slate-900 sm:px-5">{formatRp(distribution.totalBankTransfer)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </section>
+
         <p className="text-[11px] leading-relaxed text-slate-500">
-          Rumus: Sisa Jasa Bersih = Total Jasa Kotor − Pengeluaran Jurnal Bengkel. Selanjutnya 40% untuk operasional dan 60% untuk karyawan.
-          Dari bagian karyawan, Fahar menerima 40%, Aji 40%, dan Apri 20%. Angka dibulatkan ke rupiah terdekat; sisa pembulatan dialokasikan ke Apri agar jumlah tetap sama dengan bagian karyawan.
+          Rumus Jasa: Sisa Jasa Bersih = Total Jasa Kotor − Pengeluaran Jurnal Bengkel. Selanjutnya 40% untuk operasional (BANK SEABANK) dan 60% untuk bagian karyawan (BANK NOBU AJI/BCA).
+          Dari bagian karyawan, Fahar menerima 40%, Aji 40%, dan Apri 20% (sisa pembulatan dialokasikan ke Apri).
+          Rumus Sparepart: Keuntungan Bersih Sparepart = (Penjualan Sparepart − Modal HPP + Material Paket) − Pengeluaran Jurnal Toko, seluruhnya dialokasikan ke BANK NOBU FAHAR.
         </p>
       </div>
     </div>
