@@ -6,7 +6,7 @@ import {
   Wallet, CreditCard, Building2, AlertCircle, CheckCircle,
   Edit3, Save, ArrowDownRight, FileText, Banknote, BarChart3,
   Eye, EyeOff, Store, Wrench, TrendingUp, TrendingDown, ShoppingBag, Coins,
-  Tag, Percent, ChevronRight, ArrowLeftRight, Lightbulb, Package
+  Tag, Percent, ChevronRight, ArrowLeftRight, Lightbulb, Package, Users
 } from 'lucide-react';
 import { CRMOrder, PageType, InventoryItem, SPKJasa } from '../../types';
 import {
@@ -15,6 +15,7 @@ import {
   updateJournalEntry,
   deleteJournalEntry,
   JournalEntryModel,
+  AlokasiPengeluaran,
   getLocalJournalEntries,
   subscribeToInventory
 } from '../../lib/firestoreService';
@@ -39,12 +40,39 @@ interface ManualExpenseForm {
   keterangan: string;
   jumlah: string;
   sumber: SumberDana;
+  alokasiPengeluaran: AlokasiPengeluaran;
 }
 
 const SUMBER_OPTIONS: { value: SumberDana; label: string; noAkun: string }[] = [
   { value: 'kas_tangan',   label: 'Kas di Tangan', noAkun: '1-1120' },
   { value: 'bank_mandiri', label: 'Bank',          noAkun: '1-1210' },
 ];
+
+export const ALOKASI_POS_META: Record<AlokasiPengeluaran, { label: string; shortLabel: string; badgeClass: string; desc: string }> = {
+  operasional_seabank: {
+    label: 'Operasional 40% (Seabank)',
+    shortLabel: 'Seabank 40%',
+    badgeClass: 'bg-red-50 text-red-700 border-red-200',
+    desc: 'Hanya mengurangi jatah Operasional / BANK SEABANK',
+  },
+  karyawan_nobu: {
+    label: 'Karyawan 60% (Nobu Aji)',
+    shortLabel: 'Nobu Aji 60%',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    desc: 'Hanya mengurangi jatah Karyawan / BANK NOBU AJI/BCA',
+  },
+  umum_rata: {
+    label: 'Bagi Rata (40% Seabank : 60% Nobu Aji)',
+    shortLabel: 'Rata 40/60',
+    badgeClass: 'bg-slate-100 text-slate-600 border-slate-200',
+    desc: 'Memotong total jasa sebelum dibagi 40% Seabank & 60% Nobu Aji',
+  },
+};
+
+export function getAlokasiPos(value?: AlokasiPengeluaran): AlokasiPengeluaran {
+  if (value === 'operasional_seabank' || value === 'karyawan_nobu') return value;
+  return 'umum_rata';
+}
 
 export function getJasaMaterialSplit(j: SPKJasa, inventoryList: InventoryItem[] = []) {
   const key = (j.nama || '').trim().toLowerCase();
@@ -315,7 +343,8 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
     tanggal: today,
     keterangan: '',
     jumlah: '',
-    sumber: 'kas_tangan'
+    sumber: 'kas_tangan',
+    alokasiPengeluaran: 'umum_rata',
   });
 
   useEffect(() => {
@@ -677,6 +706,7 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
           type: 'manual_pengeluaran',
           sumberDana: form.sumber,
           kategoriJurnal: currentTab,
+          ...(currentTab === 'bengkel' ? { alokasiPengeluaran: form.alokasiPengeluaran } : {}),
           isManual: true,
           isHPP: false,
         };
@@ -717,13 +747,14 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
       tanggal: entry.tanggal,
       keterangan: entry.keterangan,
       jumlah: String(entry.kredit || entry.debet),
-      sumber: (entry.sumberDana === 'kas_tangan' ? 'kas_tangan' : 'bank_mandiri')
+      sumber: (entry.sumberDana === 'kas_tangan' ? 'kas_tangan' : 'bank_mandiri'),
+      alokasiPengeluaran: getAlokasiPos(entry.alokasiPengeluaran),
     });
     setShowAddModal(true);
   };
 
   const resetForm = (mode: EntryMode = 'pengeluaran') =>
-    setForm({ mode, tanggal: isoToday(), keterangan: '', jumlah: '', sumber: 'kas_tangan' });
+    setForm({ mode, tanggal: isoToday(), keterangan: '', jumlah: '', sumber: 'kas_tangan', alokasiPengeluaran: 'umum_rata' });
 
   const totalDebet = filtered.reduce((s, e) => s + e.debet, 0);
   const totalKredit = filtered.reduce((s, e) => s + e.kredit, 0);
@@ -966,6 +997,15 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
                       <td className="px-3 py-2.5 font-mono font-bold text-red-700 whitespace-nowrap">{entry.ref}</td>
                       <td className="px-3 py-2.5 text-slate-800 font-medium max-w-[280px]">
                         <div>{entry.keterangan}</div>
+                        {currentTab === 'bengkel' && entry.type === 'manual_pengeluaran' && (() => {
+                          const pos = getAlokasiPos(entry.alokasiPengeluaran);
+                          const meta = ALOKASI_POS_META[pos];
+                          return (
+                            <span className={'mt-1 inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-bold ' + meta.badgeClass}>
+                              Pos: {meta.shortLabel}
+                            </span>
+                          );
+                        })()}
                       </td>
                       <td className="px-3 py-2.5 text-center">{typeBadge(entry)}</td>
                       <td className="px-3 py-2.5 font-mono text-[11px] text-slate-500 whitespace-nowrap">{entry.noAkunDebet}</td>
@@ -1708,6 +1748,77 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
                 </div>
               )}
 
+              {/* Pembebanan Pos Pembagian Jasa (Khusus Jurnal Bengkel) */}
+              {form.mode === 'pengeluaran' && currentTab === 'bengkel' && (
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label className="flex items-center gap-1.5 text-xs font-bold text-slate-600">
+                      <Percent className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                      Pembebanan Pos (Opsional)
+                    </label>
+                    {form.alokasiPengeluaran !== 'umum_rata' && (
+                      <button
+                        type="button"
+                        onClick={() => setForm(f => ({ ...f, alokasiPengeluaran: 'umum_rata' }))}
+                        className="text-[10px] font-bold text-slate-500 underline hover:text-slate-800"
+                      >
+                        Reset ke Rata
+                      </button>
+                    )}
+                  </div>
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => setForm(f => ({
+                        ...f,
+                        alokasiPengeluaran: f.alokasiPengeluaran === 'operasional_seabank' ? 'umum_rata' : 'operasional_seabank',
+                      }))}
+                      className={'w-full flex items-center gap-3 px-3 py-2.5 rounded border-2 text-sm font-semibold transition-all ' + (form.alokasiPengeluaran === 'operasional_seabank' ? 'border-red-500 bg-red-50 text-red-700' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300')}
+                    >
+                      <div className={'w-7 h-7 rounded flex items-center justify-center shrink-0 ' + (form.alokasiPengeluaran === 'operasional_seabank' ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-500')}>
+                        <Percent className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="text-left flex-1">
+                        <div className="text-xs font-bold">Operasional 40% (Seabank)</div>
+                        <div className="text-[10px] text-slate-500">Hanya memotong jatah Operasional / BANK SEABANK</div>
+                      </div>
+                      {form.alokasiPengeluaran === 'operasional_seabank' && <CheckCircle className="w-4 h-4 text-red-600 shrink-0" />}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setForm(f => ({
+                        ...f,
+                        alokasiPengeluaran: f.alokasiPengeluaran === 'karyawan_nobu' ? 'umum_rata' : 'karyawan_nobu',
+                      }))}
+                      className={'w-full flex items-center gap-3 px-3 py-2.5 rounded border-2 text-sm font-semibold transition-all ' + (form.alokasiPengeluaran === 'karyawan_nobu' ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300')}
+                    >
+                      <div className={'w-7 h-7 rounded flex items-center justify-center shrink-0 ' + (form.alokasiPengeluaran === 'karyawan_nobu' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500')}>
+                        <Users className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="text-left flex-1">
+                        <div className="text-xs font-bold">Karyawan 60% (Nobu Aji)</div>
+                        <div className="text-[10px] text-slate-500">Hanya memotong jatah Karyawan / BANK NOBU AJI/BCA</div>
+                      </div>
+                      {form.alokasiPengeluaran === 'karyawan_nobu' && <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setForm(f => ({ ...f, alokasiPengeluaran: 'umum_rata' }))}
+                      className={'w-full flex items-center justify-between gap-2 rounded border px-3 py-2 text-left text-[11px] transition-all ' + (form.alokasiPengeluaran === 'umum_rata' ? 'border-slate-400 bg-slate-100 text-slate-800 font-semibold' : 'border-dashed border-slate-200 bg-slate-50/60 text-slate-500 hover:border-slate-300')}
+                    >
+                      <span>
+                        {form.alokasiPengeluaran === 'umum_rata'
+                          ? 'Default aktif: Bagi Rata 40% Seabank : 60% Nobu Aji'
+                          : 'Tidak pilih keduanya = Bagi Rata 40% Seabank : 60% Nobu Aji'}
+                      </span>
+                      {form.alokasiPengeluaran === 'umum_rata' && <CheckCircle className="w-3.5 h-3.5 text-slate-700 shrink-0" />}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Preview */}
               {form.jumlah && !isNaN(Number(form.jumlah)) && Number(form.jumlah) > 0 && (() => {
                 const amt = Math.abs(Number(form.jumlah));
@@ -1735,10 +1846,19 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
                     </div>
                   );
                 }
+                const sumberLabel = SUMBER_OPTIONS.find(s => s.value === form.sumber)?.label;
+                const alokasiMeta = ALOKASI_POS_META[form.alokasiPengeluaran];
                 return (
-                  <div className="rounded p-3 text-xs font-medium bg-red-50 text-red-700 border border-red-100 flex items-center gap-1.5">
-                    <ArrowDownRight className="w-3.5 h-3.5 text-red-600 shrink-0" />
-                    <span>{formatRp(amt)} akan dikurangi dari {SUMBER_OPTIONS.find(s => s.value === form.sumber)?.label}</span>
+                  <div className="rounded p-3 text-xs font-medium bg-red-50 text-red-700 border border-red-100 space-y-1">
+                    <div className="flex items-center gap-1.5">
+                      <ArrowDownRight className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                      <span>{formatRp(amt)} akan dikurangi dari {sumberLabel}</span>
+                    </div>
+                    {currentTab === 'bengkel' && (
+                      <div className="pl-5 text-[11px] text-red-600/90">
+                        Pos pembagian jasa: <strong>{alokasiMeta.label}</strong>
+                      </div>
+                    )}
                   </div>
                 );
               })()}

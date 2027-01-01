@@ -1586,6 +1586,8 @@ export async function deleteArticle(id: string) {
 // ═══════════════════════════════════════════════════════════════════
 const LOCAL_JOURNAL_KEY = cachePrefix + 'fhrcar_jurnal_manual';
 
+export type AlokasiPengeluaran = 'umum_rata' | 'operasional_seabank' | 'karyawan_nobu';
+
 export interface JournalEntryModel {
   id: string;
   tanggal: string;
@@ -1600,6 +1602,7 @@ export interface JournalEntryModel {
   type: string;
   sumberDana?: 'kas_tangan' | 'bank_mandiri1' | 'bank_mandiri2';
   kategoriJurnal?: 'toko' | 'bengkel';
+  alokasiPengeluaran?: AlokasiPengeluaran;
   spkId?: string;
   spkNumber?: string;
   isManual?: boolean;
@@ -1626,6 +1629,13 @@ export function saveLocalJournalEntries(items: JournalEntryModel[]) {
   }
 }
 
+function normalizeAlokasiPengeluaran(value: unknown): AlokasiPengeluaran | undefined {
+  if (value === 'operasional_seabank' || value === 'karyawan_nobu' || value === 'umum_rata') {
+    return value;
+  }
+  return undefined;
+}
+
 function mapJournalFromRow(row: any): JournalEntryModel {
   const raw = row.raw_data || {};
   return {
@@ -1643,6 +1653,7 @@ function mapJournalFromRow(row: any): JournalEntryModel {
     type: row.type || raw.type || 'manual_pengeluaran',
     sumberDana: row.sumber_dana || raw.sumberDana || 'kas_tangan',
     kategoriJurnal: row.kategori_jurnal || raw.kategoriJurnal || 'toko',
+    alokasiPengeluaran: normalizeAlokasiPengeluaran(raw.alokasiPengeluaran),
     spkId: row.spk_id || raw.spkId,
     spkNumber: row.spk_number || raw.spkNumber,
     isManual: Boolean(row.is_manual ?? raw.isManual ?? true),
