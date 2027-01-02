@@ -205,6 +205,10 @@ export function CRMDashboard({ orders, customers = [], onUpdateStatus, onNavigat
     let tokoTransferBankToKas = 0;
     let bengkelTransferKasToBank = 0;
     let bengkelTransferBankToKas = 0;
+    let tokoSaldoMasukKas = 0;
+    let tokoSaldoKeluarKas = 0;
+    let tokoSaldoMasukBank = 0;
+    let tokoSaldoKeluarBank = 0;
 
     for (const e of periodFilteredJournals) {
       if (!e.isManual) continue;
@@ -219,6 +223,22 @@ export function CRMDashboard({ orders, customers = [], onUpdateStatus, onNavigat
         } else {
           if (isKas) bengkelTransferKasToBank += amount;
           else bengkelTransferBankToKas += amount;
+        }
+        continue;
+      }
+
+      if (e.type === 'alihkan_saldo_keluar') {
+        if (kat === 'toko') {
+          if (isKas) tokoSaldoKeluarKas += amount;
+          else tokoSaldoKeluarBank += amount;
+        }
+        continue;
+      }
+
+      if (e.type === 'alihkan_saldo_masuk') {
+        if (kat === 'toko') {
+          if (isKas) tokoSaldoMasukKas += amount;
+          else tokoSaldoMasukBank += amount;
         }
         continue;
       }
@@ -246,9 +266,9 @@ export function CRMDashboard({ orders, customers = [], onUpdateStatus, onNavigat
     const totalExpenseKas = tokoExpenseKas + bengkelExpenseKas + tokoCostCash;
     const totalExpenseBank = tokoExpenseBank + bengkelExpenseBank + tokoCostTF;
 
-    // Saldo Bersih per Entitas (Toko & Bengkel) per Metode Bayar (termasuk pengalihan dana Kas <-> Bank)
-    const saldoKasToko  = tokoRevenueCash   - (tokoCostCash + tokoExpenseKas) - tokoTransferKasToBank + tokoTransferBankToKas;
-    const saldoBankToko = tokoRevenueTF     - (tokoCostTF  + tokoExpenseBank) + tokoTransferKasToBank - tokoTransferBankToKas;
+    // Saldo Bersih per Entitas (Toko & Bengkel) per Metode Bayar (termasuk pengalihan dana Kas <-> Bank & saldo pindahan periode)
+    const saldoKasToko  = tokoRevenueCash   - (tokoCostCash + tokoExpenseKas) - tokoTransferKasToBank + tokoTransferBankToKas + tokoSaldoMasukKas - tokoSaldoKeluarKas;
+    const saldoBankToko = tokoRevenueTF     - (tokoCostTF  + tokoExpenseBank) + tokoTransferKasToBank - tokoTransferBankToKas + tokoSaldoMasukBank - tokoSaldoKeluarBank;
     const saldoKasBengkel  = bengkelRevenueCash - bengkelExpenseKas - bengkelTransferKasToBank + bengkelTransferBankToKas;
     const saldoBankBengkel = bengkelRevenueTF   - bengkelExpenseBank + bengkelTransferKasToBank - bengkelTransferBankToKas;
 
@@ -347,7 +367,9 @@ export function CRMDashboard({ orders, customers = [], onUpdateStatus, onNavigat
       }
 
       // Day expenses
-      const dayJournals = journalEntries.filter(e => e.tanggal === dayDateStr && e.isManual && e.type !== 'transfer_dana');
+      const dayJournals = journalEntries.filter(
+        e => e.tanggal === dayDateStr && e.isManual && e.type !== 'transfer_dana' && e.type !== 'alihkan_saldo_keluar' && e.type !== 'alihkan_saldo_masuk'
+      );
       const dayExpense = dayJournals.reduce((s, e) => s + (e.kredit || e.debet || 0), 0);
 
       result.push({

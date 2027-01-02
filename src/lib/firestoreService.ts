@@ -1603,6 +1603,10 @@ export interface JournalEntryModel {
   sumberDana?: 'kas_tangan' | 'bank_mandiri1' | 'bank_mandiri2';
   kategoriJurnal?: 'toko' | 'bengkel';
   alokasiPengeluaran?: AlokasiPengeluaran;
+  saldoGroupId?: string;
+  saldoSourceMonth?: string;
+  saldoTargetMonth?: string;
+  saldoTargetSumber?: 'kas_tangan' | 'bank_mandiri1' | 'bank_mandiri2';
   spkId?: string;
   spkNumber?: string;
   isManual?: boolean;

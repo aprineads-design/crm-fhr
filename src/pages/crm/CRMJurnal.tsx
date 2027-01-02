@@ -6,7 +6,7 @@ import {
   Wallet, CreditCard, Building2, AlertCircle, CheckCircle,
   Edit3, Save, ArrowDownRight, FileText, Banknote, BarChart3,
   Eye, EyeOff, Store, Wrench, TrendingUp, TrendingDown, ShoppingBag, Coins,
-  Tag, Percent, ChevronRight, ArrowLeftRight, Lightbulb, Package, Users
+  Tag, Percent, ChevronRight, ArrowLeftRight, ArrowRight, CalendarRange, Lightbulb, Package, Users
 } from 'lucide-react';
 import { CRMOrder, PageType, InventoryItem, SPKJasa } from '../../types';
 import {
@@ -28,6 +28,38 @@ const formatDate = (d: string) => {
 };
 const isoToday = () => new Date().toISOString().split('T')[0];
 
+const MONTH_NAMES_ID = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+];
+
+function isValidMonthKey(value: string) {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+}
+
+function shiftMonth(monthKey: string, delta: number) {
+  const [year, month] = monthKey.split('-').map(Number);
+  const total = year * 12 + (month - 1) + delta;
+  const nextYear = Math.floor(total / 12);
+  const nextMonth = (total % 12) + 1;
+  return `${nextYear}-${String(nextMonth).padStart(2, '0')}`;
+}
+
+function formatMonthLabelId(monthKey: string) {
+  if (!isValidMonthKey(monthKey)) return monthKey;
+  const [year, month] = monthKey.split('-').map(Number);
+  return `${MONTH_NAMES_ID[month - 1]} ${year}`;
+}
+
+function getMonthBounds(yearMonth: string) {
+  const [y, m] = yearMonth.split('-').map(Number);
+  const lastDay = new Date(y, m, 0).getDate();
+  return {
+    from: `${yearMonth}-01`,
+    to: `${yearMonth}-${String(lastDay).padStart(2, '0')}`,
+  };
+}
+
 type SumberDana = 'kas_tangan' | 'bank_mandiri';
 type KategoriJurnal = 'toko' | 'bengkel';
 type EntryMode = 'pengeluaran' | 'transfer';
@@ -42,6 +74,18 @@ interface ManualExpenseForm {
   sumber: SumberDana;
   alokasiPengeluaran: AlokasiPengeluaran;
 }
+
+interface SaldoRolloverForm {
+  fromMonth: string;
+  toMonth: string;
+  fromSumber: SumberDana;
+  toSumber: SumberDana;
+  jumlah: string;
+  catatan: string;
+}
+
+const isSaldoRolloverType = (type?: string) =>
+  type === 'alihkan_saldo_keluar' || type === 'alihkan_saldo_masuk';
 
 const SUMBER_OPTIONS: { value: SumberDana; label: string; noAkun: string }[] = [
   { value: 'kas_tangan',   label: 'Kas di Tangan', noAkun: '1-1120' },
@@ -347,6 +391,19 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
     alokasiPengeluaran: 'umum_rata',
   });
 
+  const [showSaldoModal, setShowSaldoModal] = useState(false);
+  const [editingSaldoGroupId, setEditingSaldoGroupId] = useState<string | null>(null);
+  const [isSavingSaldo, setIsSavingSaldo] = useState(false);
+  const [saldoError, setSaldoError] = useState<string | null>(null);
+  const [saldoForm, setSaldoForm] = useState<SaldoRolloverForm>(() => ({
+    fromMonth: `${currentYear}-${currentMonth}`,
+    toMonth: shiftMonth(`${currentYear}-${currentMonth}`, 1),
+    fromSumber: 'kas_tangan',
+    toSumber: 'kas_tangan',
+    jumlah: '',
+    catatan: '',
+  }));
+
   useEffect(() => {
     const unsub = subscribeToJournalEntries((entries) => {
       setManualEntries(entries);
@@ -381,9 +438,11 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
       const dt = a.tanggal.localeCompare(b.tanggal);
       if (dt !== 0) return dt;
       const getPriority = (e: JurnalEntry) => {
+        if (e.type === 'alihkan_saldo_masuk') return 0;
         if (e.type === 'pendapatan_cash') return 1;
         if (e.type === 'pendapatan_tf') return 2;
         if (e.isHPP) return 3;
+        if (e.type === 'alihkan_saldo_keluar') return 5;
         return 4;
       };
       const pA = getPriority(a);
@@ -403,6 +462,7 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
     if (filterType === 'tf' && e.type !== 'pendapatan_tf') return false;
     if (filterType === 'pengeluaran' && e.type !== 'manual_pengeluaran') return false;
     if (filterType === 'transfer' && e.type !== 'transfer_dana') return false;
+    if (filterType === 'alihkan_saldo' && !isSaldoRolloverType(e.type)) return false;
     return true;
   }), [combinedEntries, filterDateFrom, filterDateTo, filterType, showHPP]);
 
@@ -622,6 +682,8 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
   const summary = useMemo(() => {
     let totalCash = 0, totalTF = 0, totalPKas = 0, totalPBank = 0;
     let transferKasToBank = 0, transferBankToKas = 0;
+    let saldoMasukKas = 0, saldoKeluarKas = 0;
+    let saldoMasukBank = 0, saldoKeluarBank = 0;
     for (const e of filtered) {
       if (e.isHPP) continue;
       if (e.type === 'pendapatan_cash') totalCash += e.debet;
@@ -635,6 +697,16 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
         if (e.sumberDana === 'kas_tangan') transferKasToBank += amount;
         else transferBankToKas += amount;
       }
+      if (e.type === 'alihkan_saldo_keluar') {
+        const amount = e.kredit || e.debet || 0;
+        if (e.sumberDana === 'kas_tangan') saldoKeluarKas += amount;
+        else saldoKeluarBank += amount;
+      }
+      if (e.type === 'alihkan_saldo_masuk') {
+        const amount = e.debet || e.kredit || 0;
+        if (e.sumberDana === 'kas_tangan') saldoMasukKas += amount;
+        else saldoMasukBank += amount;
+      }
     }
 
     // Untuk Jurnal Toko: Keluar Kas & Bank mengikutkan Pembelian Sparepart (HPP)
@@ -644,10 +716,13 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
     const keluarKas = totalPKas + hppCash;
     const keluarBank = totalPBank + hppTF;
 
-    const saldoKas = totalCash - keluarKas - transferKasToBank + transferBankToKas;
-    const saldoBank = totalTF - keluarBank + transferKasToBank - transferBankToKas;
     const netMutasiKas = transferBankToKas - transferKasToBank;
     const netMutasiBank = transferKasToBank - transferBankToKas;
+    const netSaldoKas = saldoMasukKas - saldoKeluarKas;
+    const netSaldoBank = saldoMasukBank - saldoKeluarBank;
+
+    const saldoKas = totalCash - keluarKas + netMutasiKas + netSaldoKas;
+    const saldoBank = totalTF - keluarBank + netMutasiBank + netSaldoBank;
 
     return {
       totalCash,
@@ -658,6 +733,12 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
       transferBankToKas,
       netMutasiKas,
       netMutasiBank,
+      saldoMasukKas,
+      saldoKeluarKas,
+      saldoMasukBank,
+      saldoKeluarBank,
+      netSaldoKas,
+      netSaldoBank,
       hppCash,
       hppTF,
       keluarKas,
@@ -666,6 +747,186 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
       saldoBank
     };
   }, [filtered, currentTab, profitDetailsToko]);
+
+  // Hitung sisa saldo Kas & Bank Jurnal Toko untuk bulan asal pada modal Alihkan Saldo
+  const sourceMonthSaldo = useMemo(() => {
+    const empty = { saldoKas: 0, saldoBank: 0, totalCash: 0, totalTF: 0 };
+    if (currentTab !== 'toko' || !isValidMonthKey(saldoForm.fromMonth)) return empty;
+    const bounds = getMonthBounds(saldoForm.fromMonth);
+
+    let totalCash = 0, totalTF = 0, totalPKas = 0, totalPBank = 0;
+    let transferKasToBank = 0, transferBankToKas = 0;
+    let saldoMasukKas = 0, saldoKeluarKas = 0;
+    let saldoMasukBank = 0, saldoKeluarBank = 0;
+
+    for (const e of combinedEntries) {
+      if (e.isHPP) continue;
+      if (e.tanggal < bounds.from || e.tanggal > bounds.to) continue;
+      if (editingSaldoGroupId && e.saldoGroupId === editingSaldoGroupId) continue;
+
+      if (e.type === 'pendapatan_cash') totalCash += e.debet;
+      if (e.type === 'pendapatan_tf') totalTF += e.debet;
+      if (e.type === 'manual_pengeluaran') {
+        if (e.sumberDana === 'kas_tangan') totalPKas += e.kredit;
+        else totalPBank += e.kredit;
+      }
+      if (e.type === 'transfer_dana') {
+        const amount = e.kredit || e.debet || 0;
+        if (e.sumberDana === 'kas_tangan') transferKasToBank += amount;
+        else transferBankToKas += amount;
+      }
+      if (e.type === 'alihkan_saldo_keluar') {
+        const amount = e.kredit || e.debet || 0;
+        if (e.sumberDana === 'kas_tangan') saldoKeluarKas += amount;
+        else saldoKeluarBank += amount;
+      }
+      if (e.type === 'alihkan_saldo_masuk') {
+        const amount = e.debet || e.kredit || 0;
+        if (e.sumberDana === 'kas_tangan') saldoMasukKas += amount;
+        else saldoMasukBank += amount;
+      }
+    }
+
+    let hppCash = 0, hppTF = 0;
+    for (const ord of orders) {
+      if (ord.status === 'cancelled') continue;
+      const tgl = ord.createdAt ? ord.createdAt.split('T')[0] : (ord.serviceDate || isoToday());
+      if (tgl < bounds.from || tgl > bounds.to) continue;
+      const isCash = (ord.metodePembayaran || 'cash').toLowerCase() === 'cash';
+      for (const p of ord.spareparts || []) {
+        if (!p.nama || p.qty <= 0) continue;
+        const key = p.nama.trim().toLowerCase();
+        const matchedInv = inventoryList.find(
+          inv => inv.name?.trim().toLowerCase() === key || inv.skuCode === p.id
+        );
+        const buyPrice = matchedInv?.buyPrice && matchedInv.buyPrice > 0
+          ? matchedInv.buyPrice
+          : Math.round((p.hargaSatuan || 0) * 0.7);
+        const totalBeli = buyPrice * p.qty;
+        if (isCash) hppCash += totalBeli;
+        else hppTF += totalBeli;
+      }
+    }
+
+    const saldoKas = totalCash - (totalPKas + hppCash) - transferKasToBank + transferBankToKas + saldoMasukKas - saldoKeluarKas;
+    const saldoBank = totalTF - (totalPBank + hppTF) + transferKasToBank - transferBankToKas + saldoMasukBank - saldoKeluarBank;
+    return { saldoKas, saldoBank, totalCash, totalTF };
+  }, [currentTab, saldoForm.fromMonth, combinedEntries, editingSaldoGroupId, orders, inventoryList]);
+
+  const openSaldoModal = () => {
+    const baseMonth = isValidMonthKey(selectedMonth)
+      ? selectedMonth
+      : (filterDateFrom ? filterDateFrom.slice(0, 7) : `${currentYear}-${currentMonth}`);
+    const nextMonth = shiftMonth(baseMonth, 1);
+    setEditingSaldoGroupId(null);
+    setSaldoError(null);
+    setSaldoForm({
+      fromMonth: baseMonth,
+      toMonth: nextMonth,
+      fromSumber: 'kas_tangan',
+      toSumber: 'kas_tangan',
+      jumlah: '',
+      catatan: '',
+    });
+    setShowSaldoModal(true);
+  };
+
+  const handleSaveSaldoRollover = async () => {
+    if (isSavingSaldo) return;
+    if (!isValidMonthKey(saldoForm.fromMonth) || !isValidMonthKey(saldoForm.toMonth)) {
+      setSaldoError('Pilih bulan asal dan bulan tujuan yang valid.');
+      return;
+    }
+    if (saldoForm.fromMonth === saldoForm.toMonth) {
+      setSaldoError('Bulan asal dan bulan tujuan tidak boleh sama. Untuk pindah Kas ↔ Bank di bulan yang sama, gunakan Pengalihan Dana.');
+      return;
+    }
+    const jumlah = Math.abs(Number(saldoForm.jumlah));
+    if (!saldoForm.jumlah || isNaN(jumlah) || jumlah <= 0) {
+      setSaldoError('Masukkan nominal saldo yang ingin dialihkan.');
+      return;
+    }
+
+    const fromOpt = SUMBER_OPTIONS.find(s => s.value === saldoForm.fromSumber)!;
+    const toOpt = SUMBER_OPTIONS.find(s => s.value === saldoForm.toSumber)!;
+    const fromLabel = formatMonthLabelId(saldoForm.fromMonth);
+    const toLabel = formatMonthLabelId(saldoForm.toMonth);
+    const noteSuffix = saldoForm.catatan.trim() ? ` — ${saldoForm.catatan.trim()}` : '';
+    const groupId = editingSaldoGroupId || ('sld-' + uid());
+
+    const outDate = getMonthBounds(saldoForm.fromMonth).to;
+    const inDate = getMonthBounds(saldoForm.toMonth).from;
+
+    const outEntryData = {
+      tanggal: outDate,
+      ref: '',
+      keterangan: `Pengalihan Saldo ke ${toLabel}${fromOpt.value !== toOpt.value ? ` (${fromOpt.label} → ${toOpt.label})` : ''}${noteSuffix}`,
+      noAkunDebet: '3-1200',
+      namaAkunDebet: 'Pengalihan Saldo Periode',
+      debet: jumlah,
+      noAkunKredit: fromOpt.noAkun,
+      namaAkunKredit: fromOpt.label,
+      kredit: jumlah,
+      type: 'alihkan_saldo_keluar',
+      sumberDana: saldoForm.fromSumber,
+      kategoriJurnal: 'toko' as const,
+      saldoGroupId: groupId,
+      saldoSourceMonth: saldoForm.fromMonth,
+      saldoTargetMonth: saldoForm.toMonth,
+      saldoTargetSumber: saldoForm.toSumber,
+      isManual: true,
+      isHPP: false,
+    };
+
+    const inEntryData = {
+      tanggal: inDate,
+      ref: '',
+      keterangan: `Saldo Pindahan dari ${fromLabel}${fromOpt.value !== toOpt.value ? ` (${fromOpt.label} → ${toOpt.label})` : ''}${noteSuffix}`,
+      noAkunDebet: toOpt.noAkun,
+      namaAkunDebet: toOpt.label,
+      debet: jumlah,
+      noAkunKredit: '3-1200',
+      namaAkunKredit: 'Saldo Pindahan Periode',
+      kredit: jumlah,
+      type: 'alihkan_saldo_masuk',
+      sumberDana: saldoForm.toSumber,
+      kategoriJurnal: 'toko' as const,
+      saldoGroupId: groupId,
+      saldoSourceMonth: saldoForm.fromMonth,
+      saldoTargetMonth: saldoForm.toMonth,
+      saldoTargetSumber: saldoForm.toSumber,
+      isManual: true,
+      isHPP: false,
+    };
+
+    setIsSavingSaldo(true);
+    setSaldoError(null);
+    let createdOutId: string | null = null;
+    try {
+      if (editingSaldoGroupId) {
+        const pair = manualEntries.filter(e => e.saldoGroupId === editingSaldoGroupId);
+        const existingOut = pair.find(e => e.type === 'alihkan_saldo_keluar');
+        const existingIn = pair.find(e => e.type === 'alihkan_saldo_masuk');
+        if (existingOut) await updateJournalEntry(existingOut.id, outEntryData);
+        else await addJournalEntry(outEntryData);
+        if (existingIn) await updateJournalEntry(existingIn.id, inEntryData);
+        else await addJournalEntry(inEntryData);
+      } else {
+        createdOutId = await addJournalEntry(outEntryData);
+        await addJournalEntry(inEntryData);
+      }
+      setShowSaldoModal(false);
+      setEditingSaldoGroupId(null);
+    } catch (err: any) {
+      if (createdOutId) {
+        try { await deleteJournalEntry(createdOutId); } catch { /* ignore rollback error */ }
+      }
+      const detail = err?.message || 'Periksa koneksi dan akses admin Supabase.';
+      setSaldoError(`Pengalihan saldo gagal disimpan ke database: ${detail}`);
+    } finally {
+      setIsSavingSaldo(false);
+    }
+  };
 
   const handleSaveExpense = async () => {
     if (isSavingExpense) return;
@@ -730,9 +991,22 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
     }
   };
 
-  const delManual = async (id: string) => {
+  const delManual = async (entry: JurnalEntry) => {
     try {
-      await deleteJournalEntry(id);
+      if (isSaldoRolloverType(entry.type) && entry.saldoGroupId) {
+        const pair = manualEntries.filter(e => e.saldoGroupId === entry.saldoGroupId);
+        const fromText = entry.saldoSourceMonth ? formatMonthLabelId(entry.saldoSourceMonth) : 'bulan asal';
+        const toText = entry.saldoTargetMonth ? formatMonthLabelId(entry.saldoTargetMonth) : 'bulan tujuan';
+        const ok = window.confirm(
+          `Hapus pengalihan saldo ${formatRp(entry.kredit || entry.debet || 0)} antara ${fromText} dan ${toText}?\n\nKedua baris (keluar di ${fromText} dan masuk di ${toText}) akan ikut terhapus.`
+        );
+        if (!ok) return;
+        for (const item of pair) {
+          await deleteJournalEntry(item.id);
+        }
+        return;
+      }
+      await deleteJournalEntry(entry.id);
     } catch (err: any) {
       const detail = err?.message || 'Periksa koneksi dan akses admin Supabase.';
       alert(`Data gagal dihapus dari database: ${detail}`);
@@ -740,6 +1014,33 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
   };
 
   const editManual = (entry: JurnalEntry) => {
+    if (isSaldoRolloverType(entry.type)) {
+      const pair = entry.saldoGroupId
+        ? manualEntries.filter(e => e.saldoGroupId === entry.saldoGroupId)
+        : [entry];
+      const outEntry = pair.find(e => e.type === 'alihkan_saldo_keluar') || entry;
+      const inEntry = pair.find(e => e.type === 'alihkan_saldo_masuk');
+      const fromMonth = entry.saldoSourceMonth || outEntry.tanggal.slice(0, 7);
+      const toMonth = entry.saldoTargetMonth || (inEntry ? inEntry.tanggal.slice(0, 7) : shiftMonth(fromMonth, 1));
+      const fromSumber: SumberDana = outEntry.sumberDana === 'kas_tangan' ? 'kas_tangan' : 'bank_mandiri';
+      const toSumber: SumberDana = inEntry
+        ? (inEntry.sumberDana === 'kas_tangan' ? 'kas_tangan' : 'bank_mandiri')
+        : (entry.saldoTargetSumber === 'kas_tangan' ? 'kas_tangan' : fromSumber);
+      const noteParts = (outEntry.keterangan || '').split(' — ');
+      setEditingSaldoGroupId(entry.saldoGroupId || null);
+      setSaldoError(null);
+      setSaldoForm({
+        fromMonth,
+        toMonth,
+        fromSumber,
+        toSumber,
+        jumlah: String(outEntry.kredit || outEntry.debet || 0),
+        catatan: noteParts.length > 1 ? noteParts.slice(1).join(' — ') : '',
+      });
+      setShowSaldoModal(true);
+      return;
+    }
+
     setSaveError(null);
     setEditingManual(entry);
     setForm({
@@ -767,6 +1068,8 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
     if (e.type === 'pendapatan_tf') return 'bg-red-50/50 hover:bg-red-50';
     if (e.type === 'manual_pengeluaran') return 'bg-red-50/40 hover:bg-red-50';
     if (e.type === 'transfer_dana') return 'bg-sky-50/60 hover:bg-sky-50';
+    if (e.type === 'alihkan_saldo_keluar') return 'bg-violet-50/60 hover:bg-violet-50';
+    if (e.type === 'alihkan_saldo_masuk') return 'bg-indigo-50/60 hover:bg-indigo-50';
     return '';
   };
 
@@ -776,6 +1079,8 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
     if (e.type === 'pendapatan_tf') return <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-800">TF</span>;
     if (e.type === 'manual_pengeluaran') return <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">KELUAR</span>;
     if (e.type === 'transfer_dana') return <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-100 text-sky-800">MUTASI</span>;
+    if (e.type === 'alihkan_saldo_keluar') return <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-violet-100 text-violet-800 whitespace-nowrap">SALDO →</span>;
+    if (e.type === 'alihkan_saldo_masuk') return <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-800 whitespace-nowrap">← SALDO</span>;
     return null;
   };
 
@@ -799,6 +1104,12 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
             <button onClick={() => window.print()} className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-all">
               <Printer className="w-3.5 h-3.5" /> Cetak
             </button>
+            {currentTab === 'toko' && (
+              <button onClick={openSaldoModal}
+                className="flex items-center gap-1.5 px-3 py-2 rounded border border-violet-200 bg-violet-50 hover:bg-violet-100 text-violet-700 text-xs font-bold transition-all">
+                <CalendarRange size={15}/>Alihkan Saldo
+              </button>
+            )}
             <button onClick={() => { setEditingManual(null); setSaveError(null); resetForm('transfer'); setShowAddModal(true); }}
               className="flex items-center gap-1.5 px-3 py-2 rounded border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-bold transition-all">
               <ArrowLeftRight size={15}/>Pengalihan Dana
@@ -842,6 +1153,7 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
               <option value="tf">Transfer</option>
               <option value="pengeluaran">Pengeluaran</option>
               <option value="transfer">Pengalihan Dana</option>
+              {currentTab === 'toko' && <option value="alihkan_saldo">Pengalihan Saldo Periode</option>}
             </select>
           </div>
 
@@ -952,6 +1264,9 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
               <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-red-200 inline-block" /> Transfer</span>
               <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-amber-200 inline-block" /> Pengeluaran Manual</span>
               <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-sky-200 inline-block" /> Pengalihan Dana</span>
+              {currentTab === 'toko' && (
+                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-violet-200 inline-block" /> Pengalihan Saldo</span>
+              )}
             </div>
           </div>
 
@@ -1006,6 +1321,16 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
                             </span>
                           );
                         })()}
+                        {entry.type === 'alihkan_saldo_keluar' && entry.saldoTargetMonth && (
+                          <span className="mt-1 inline-flex items-center rounded border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10px] font-bold text-violet-700">
+                            Dialihkan ke {formatMonthLabelId(entry.saldoTargetMonth)}
+                          </span>
+                        )}
+                        {entry.type === 'alihkan_saldo_masuk' && entry.saldoSourceMonth && (
+                          <span className="mt-1 inline-flex items-center rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
+                            Pindahan dari {formatMonthLabelId(entry.saldoSourceMonth)}
+                          </span>
+                        )}
                       </td>
                       <td className="px-3 py-2.5 text-center">{typeBadge(entry)}</td>
                       <td className="px-3 py-2.5 font-mono text-[11px] text-slate-500 whitespace-nowrap">{entry.noAkunDebet}</td>
@@ -1018,7 +1343,7 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
                         {entry.isManual ? (
                           <div className="flex items-center justify-center gap-1">
                             <button onClick={() => editManual(entry)} className="w-6 h-6 rounded bg-red-100 text-red-600 hover:bg-red-200 flex items-center justify-center transition-all" title="Edit"><Edit3 className="w-3 h-3" /></button>
-                            <button onClick={() => delManual(entry.id)} className="w-6 h-6 rounded bg-red-100 text-red-600 hover:bg-red-200 flex items-center justify-center transition-all" title="Hapus"><Trash2 className="w-3 h-3" /></button>
+                            <button onClick={() => delManual(entry)} className="w-6 h-6 rounded bg-red-100 text-red-600 hover:bg-red-200 flex items-center justify-center transition-all" title="Hapus"><Trash2 className="w-3 h-3" /></button>
                           </div>
                         ) : (
                           <span className="text-[10px] text-slate-500 font-medium px-2 py-0.5 bg-slate-100 rounded">Otomatis</span>
@@ -1123,15 +1448,29 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
                       </div>
                     )}
 
+                    {/* 3c. Pengalihan Saldo Antar Periode (Khusus Toko) */}
+                    {summary.saldoMasukKas > 0 && (
+                      <div className="flex justify-between py-1.5 border-b border-slate-100">
+                        <span className="text-xs text-indigo-700 font-medium">Saldo Pindahan Masuk</span>
+                        <span className="text-xs font-bold font-mono text-indigo-700">+ {formatRp(summary.saldoMasukKas)}</span>
+                      </div>
+                    )}
+                    {summary.saldoKeluarKas > 0 && (
+                      <div className="flex justify-between py-1.5 border-b border-slate-100">
+                        <span className="text-xs text-violet-700 font-medium">Saldo Dialihkan ke Bulan Lain</span>
+                        <span className="text-xs font-bold font-mono text-violet-700">- {formatRp(summary.saldoKeluarKas)}</span>
+                      </div>
+                    )}
+
                     {/* 4. Sisa Saldo di Kas */}
                     {(() => {
                       const modalKas = currentTab === 'toko' ? (profitDetailsToko.totalBeliCash || 0) : 0;
-                      const labaBersihKas = summary.totalCash - modalKas - summary.totalPKas + summary.netMutasiKas;
+                      const labaBersihKas = summary.totalCash - modalKas - summary.totalPKas + summary.netMutasiKas + summary.netSaldoKas;
                       return (
                         <div className={'flex justify-between py-2.5 rounded px-3 border ' + (labaBersihKas >= 0 ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-200')}>
                           <div>
                             <span className="text-xs font-bold text-slate-900 block">Sisa Saldo Kas di Tangan</span>
-                            <span className="text-[10px] text-emerald-700 font-semibold block">Setelah modal, beban & pengalihan dana</span>
+                            <span className="text-[10px] text-emerald-700 font-semibold block">Setelah modal, beban & pengalihan saldo/dana</span>
                           </div>
                           <span className={'text-sm font-bold font-mono self-center ' + (labaBersihKas >= 0 ? 'text-emerald-700' : 'text-red-700')}>
                             {formatRp(labaBersihKas)}
@@ -1187,15 +1526,29 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
                       </div>
                     )}
 
+                    {/* 3c. Pengalihan Saldo Antar Periode (Khusus Toko) */}
+                    {summary.saldoMasukBank > 0 && (
+                      <div className="flex justify-between py-1.5 border-b border-slate-100">
+                        <span className="text-xs text-indigo-700 font-medium">Saldo Pindahan Masuk</span>
+                        <span className="text-xs font-bold font-mono text-indigo-700">+ {formatRp(summary.saldoMasukBank)}</span>
+                      </div>
+                    )}
+                    {summary.saldoKeluarBank > 0 && (
+                      <div className="flex justify-between py-1.5 border-b border-slate-100">
+                        <span className="text-xs text-violet-700 font-medium">Saldo Dialihkan ke Bulan Lain</span>
+                        <span className="text-xs font-bold font-mono text-violet-700">- {formatRp(summary.saldoKeluarBank)}</span>
+                      </div>
+                    )}
+
                     {/* 4. Sisa Saldo di Bank */}
                     {(() => {
                       const modalTF = currentTab === 'toko' ? (profitDetailsToko.totalBeliTF || 0) : 0;
-                      const labaBersihBank = summary.totalTF - modalTF - summary.totalPBank + summary.netMutasiBank;
+                      const labaBersihBank = summary.totalTF - modalTF - summary.totalPBank + summary.netMutasiBank + summary.netSaldoBank;
                       return (
                         <div className={'flex justify-between py-2.5 rounded px-3 border ' + (labaBersihBank >= 0 ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-200')}>
                           <div>
                             <span className="text-xs font-bold text-slate-900 block">Sisa Saldo di Bank</span>
-                            <span className="text-[10px] text-emerald-700 font-semibold block">Setelah modal, beban & pengalihan dana</span>
+                            <span className="text-[10px] text-emerald-700 font-semibold block">Setelah modal, beban & pengalihan saldo/dana</span>
                           </div>
                           <span className={'text-sm font-bold font-mono self-center ' + (labaBersihBank >= 0 ? 'text-emerald-700' : 'text-red-700')}>
                             {formatRp(labaBersihBank)}
@@ -1896,6 +2249,234 @@ export function CRMJurnal({ orders, activeTab: propTab = 'toko', onNavigate }: C
           </div>
         </div>
       )}
+
+      {/* ── MODAL ALIHKAN SALDO ANTAR PERIODE (KHUSUS JURNAL TOKO) ── */}
+      {showSaldoModal && currentTab === 'toko' && (() => {
+        const available = saldoForm.fromSumber === 'kas_tangan' ? sourceMonthSaldo.saldoKas : sourceMonthSaldo.saldoBank;
+        const fromLabel = isValidMonthKey(saldoForm.fromMonth) ? formatMonthLabelId(saldoForm.fromMonth) : saldoForm.fromMonth;
+        const toLabel = isValidMonthKey(saldoForm.toMonth) ? formatMonthLabelId(saldoForm.toMonth) : saldoForm.toMonth;
+        const fromOpt = SUMBER_OPTIONS.find(s => s.value === saldoForm.fromSumber)!;
+        const toOpt = SUMBER_OPTIONS.find(s => s.value === saldoForm.toSumber)!;
+        const amt = Math.abs(Number(saldoForm.jumlah || 0));
+        const outDate = isValidMonthKey(saldoForm.fromMonth) ? getMonthBounds(saldoForm.fromMonth).to : '';
+        const inDate = isValidMonthKey(saldoForm.toMonth) ? getMonthBounds(saldoForm.toMonth).from : '';
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+            <div className="bg-white rounded w-full max-w-md border border-slate-200 overflow-hidden" style={{ maxHeight: '90vh', overflowY: 'auto' }}>
+              <div className="px-5 py-4 flex items-center justify-between sticky top-0 z-10 text-white bg-violet-700">
+                <div>
+                  <h2 className="text-base font-bold">
+                    {editingSaldoGroupId ? 'Edit Pengalihan Saldo Toko' : 'Alihkan Saldo Jurnal Toko'}
+                  </h2>
+                  <p className="text-[11px] opacity-85">
+                    Pindahkan sisa saldo dari satu bulan ke bulan lain (mis. Des → Jan)
+                  </p>
+                </div>
+                <button
+                  onClick={() => { setShowSaldoModal(false); setEditingSaldoGroupId(null); setSaldoError(null); }}
+                  className="w-8 h-8 rounded bg-white/20 hover:bg-white/30 flex items-center justify-center transition-all"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4">
+                {/* Pilih Periode Asal & Tujuan */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1.5">Dari Bulan (Asal)</label>
+                    <input
+                      type="month"
+                      value={saldoForm.fromMonth}
+                      onChange={e => {
+                        const nextFrom = e.target.value;
+                        setSaldoError(null);
+                        setSaldoForm(f => ({
+                          ...f,
+                          fromMonth: nextFrom,
+                          toMonth: isValidMonthKey(nextFrom) && (!isValidMonthKey(f.toMonth) || f.toMonth === nextFrom)
+                            ? shiftMonth(nextFrom, 1)
+                            : f.toMonth,
+                        }));
+                      }}
+                      className="w-full px-3 py-2.5 border border-slate-200 rounded text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-violet-300"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1.5">Ke Bulan (Tujuan)</label>
+                    <input
+                      type="month"
+                      value={saldoForm.toMonth}
+                      onChange={e => {
+                        setSaldoError(null);
+                        setSaldoForm(f => ({ ...f, toMonth: e.target.value }));
+                      }}
+                      className="w-full px-3 py-2.5 border border-slate-200 rounded text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-violet-300"
+                    />
+                  </div>
+                </div>
+
+                {/* Sumber Saldo dari Bulan Asal */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1.5">
+                    Ambil dari Saldo ({fromLabel})
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSaldoForm(f => ({ ...f, fromSumber: 'kas_tangan', toSumber: f.fromSumber === f.toSumber ? 'kas_tangan' : f.toSumber }))}
+                      className={'p-3 rounded border-2 text-left transition-all ' + (saldoForm.fromSumber === 'kas_tangan' ? 'border-violet-500 bg-violet-50 text-violet-900' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300')}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[11px] font-bold">Kas di Tangan</span>
+                        {saldoForm.fromSumber === 'kas_tangan' && <CheckCircle className="w-3.5 h-3.5 text-violet-600 shrink-0" />}
+                      </div>
+                      <p className={'mt-1 font-mono text-xs font-bold ' + (sourceMonthSaldo.saldoKas >= 0 ? 'text-emerald-700' : 'text-red-600')}>
+                        {formatRp(sourceMonthSaldo.saldoKas)}
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSaldoForm(f => ({ ...f, fromSumber: 'bank_mandiri', toSumber: f.fromSumber === f.toSumber ? 'bank_mandiri' : f.toSumber }))}
+                      className={'p-3 rounded border-2 text-left transition-all ' + (saldoForm.fromSumber === 'bank_mandiri' ? 'border-violet-500 bg-violet-50 text-violet-900' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300')}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[11px] font-bold">Bank</span>
+                        {saldoForm.fromSumber === 'bank_mandiri' && <CheckCircle className="w-3.5 h-3.5 text-violet-600 shrink-0" />}
+                      </div>
+                      <p className={'mt-1 font-mono text-xs font-bold ' + (sourceMonthSaldo.saldoBank >= 0 ? 'text-emerald-700' : 'text-red-600')}>
+                        {formatRp(sourceMonthSaldo.saldoBank)}
+                      </p>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Masuk ke Akun di Bulan Tujuan */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1.5">
+                    Masuk ke Akun ({toLabel})
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {SUMBER_OPTIONS.map(opt => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setSaldoForm(f => ({ ...f, toSumber: opt.value }))}
+                        className={'flex items-center justify-between gap-2 px-3 py-2 rounded border-2 text-xs font-bold transition-all ' + (saldoForm.toSumber === opt.value ? 'border-indigo-500 bg-indigo-50 text-indigo-800' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300')}
+                      >
+                        <span>{opt.label}</span>
+                        {saldoForm.toSumber === opt.value && <CheckCircle className="w-3.5 h-3.5 text-indigo-600 shrink-0" />}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Nominal */}
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label className="text-xs font-bold text-slate-600">Jumlah Saldo Dialihkan (Rp)</label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSaldoError(null);
+                        setSaldoForm(f => ({ ...f, jumlah: available > 0 ? String(Math.round(available)) : '' }));
+                      }}
+                      disabled={available <= 0}
+                      className="text-[11px] font-bold text-violet-700 hover:underline disabled:opacity-40 disabled:no-underline"
+                    >
+                      Ambil Semua ({formatRp(Math.max(0, available))})
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-500">Rp</span>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="0"
+                      value={saldoForm.jumlah}
+                      onChange={e => { setSaldoError(null); setSaldoForm(f => ({ ...f, jumlah: e.target.value })); }}
+                      className="w-full pl-10 pr-3 py-2.5 border border-slate-200 rounded text-sm font-bold text-slate-700 placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-violet-300"
+                    />
+                  </div>
+                  {amt > 0 && <p className="text-[11px] text-slate-500 mt-1 ml-1">{formatRp(amt)}</p>}
+                </div>
+
+                {/* Catatan Opsional */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1.5">Catatan (Opsional)</label>
+                  <input
+                    type="text"
+                    placeholder={`Contoh: Sisa modal ${fromLabel} dibawa ke ${toLabel}...`}
+                    value={saldoForm.catatan}
+                    onChange={e => setSaldoForm(f => ({ ...f, catatan: e.target.value }))}
+                    className="w-full px-3 py-2.5 border border-slate-200 rounded text-sm text-slate-700 placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-violet-300"
+                  />
+                </div>
+
+                {/* Live Preview */}
+                {amt > 0 && saldoForm.fromMonth !== saldoForm.toMonth && (
+                  <div className="rounded p-3 text-xs bg-violet-50 text-violet-900 border border-violet-200 space-y-1.5">
+                    <div className="font-bold flex items-center gap-1.5">
+                      <CalendarRange className="w-3.5 h-3.5 text-violet-700 shrink-0" />
+                      <span>2 baris jurnal akan tercatat otomatis:</span>
+                    </div>
+                    <div className="space-y-1 text-[11px] pl-1">
+                      <div className="flex items-start gap-1.5">
+                        <ArrowRight className="w-3.5 h-3.5 text-violet-600 shrink-0 mt-0.5" />
+                        <span>
+                          <strong>{formatDate(outDate)} ({fromLabel}):</strong> {fromOpt.label} berkurang <b className="font-mono">- {formatRp(amt)}</b>
+                          {' '}(sisa est. <b className="font-mono">{formatRp(available - amt)}</b>)
+                        </span>
+                      </div>
+                      <div className="flex items-start gap-1.5">
+                        <ArrowRight className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
+                        <span>
+                          <strong>{formatDate(inDate)} ({toLabel}):</strong> {toOpt.label} bertambah <b className="font-mono">+ {formatRp(amt)}</b>
+                        </span>
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-violet-700/90 pt-0.5">
+                      Tidak mengubah Laporan Keuntungan Sparepart, penjualan, beban, maupun pembagian rekening bank.
+                    </p>
+                  </div>
+                )}
+
+                {saldoError && (
+                  <div className="flex items-start gap-2 rounded p-3 text-xs font-semibold bg-red-50 text-red-700 border border-red-200">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+                    <span className="break-words">{saldoError}</span>
+                  </div>
+                )}
+
+                <div className="flex gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => { setShowSaldoModal(false); setEditingSaldoGroupId(null); setSaldoError(null); }}
+                    disabled={isSavingSaldo}
+                    className="flex-1 px-4 py-2.5 rounded border border-slate-200 text-slate-600 text-sm font-bold hover:bg-slate-50 transition-all disabled:opacity-50"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveSaldoRollover}
+                    disabled={isSavingSaldo || !saldoForm.jumlah || isNaN(Number(saldoForm.jumlah)) || Number(saldoForm.jumlah) <= 0 || saldoForm.fromMonth === saldoForm.toMonth}
+                    className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-violet-700 hover:bg-violet-800 text-white text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <Save className="w-4 h-4" />
+                    {isSavingSaldo
+                      ? 'Menyimpan...'
+                      : editingSaldoGroupId
+                        ? 'Simpan Perubahan'
+                        : 'Alihkan Saldo'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
